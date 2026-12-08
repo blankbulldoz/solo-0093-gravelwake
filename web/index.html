@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>砾汛 · 存储工作台</title>
+  <link rel="stylesheet" href="/assets/styles/base.css">
+  <link rel="stylesheet" href="/assets/styles/workbench.css">
+  <script type="module" src="/assets/scripts/main.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="identity"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><div><h1>砾汛</h1><p>存储工作台</p></div></div>
+    <nav aria-label="工作区"><a href="#reader">读写</a><a href="#storage">落盘与归并</a><a href="#rehearsal">恢复演练</a></nav>
+    <span id="link-state" class="connection" role="status">连接中</span>
+  </header>
+  <main>
+    <div class="work-title"><div><p class="caption">单卷 <span>／</span> 有序键空间</p><h2>卷读写</h2></div><button id="refresh" class="button secondary" type="button">刷新卷状态</button></div>
+    <dl class="metrics" id="overview">
+      <div><dt>已确认序号</dt><dd id="head">—</dd></div><div><dt>落盘水位</dt><dd id="covered">—</dd></div>
+      <div><dt>清单代次</dt><dd id="generation">—</dd></div><div><dt>活跃层记录</dt><dd id="active-count">—</dd></div>
+      <div><dt>当前 WAL</dt><dd id="wal-bytes">—</dd></div>
+    </dl>
+    <div class="bench" id="reader">
+      <section class="panel">
+        <div class="panel-title"><div><h3>读取视图</h3><p id="view-state">读取最新提交</p></div><button type="button" class="button secondary" id="pin">固定当前视图</button></div>
+        <form id="scan-form" class="scan-form" autocomplete="off">
+          <label>起始键（含）<input name="lower" placeholder="ridge/" aria-label="起始键（含）"></label>
+          <label>结束键（不含）<input name="upper" placeholder="shoal/z" aria-label="结束键（不含）"></label>
+          <label class="limit">页条数<input type="number" name="limit" min="1" max="200" value="25" required></label>
+          <button type="submit" class="button primary">读取</button>
+        </form>
+        <p class="feedback" id="scan-message" role="status"></p>
+        <div class="table-wrap"><table><thead><tr><th>键</th><th>值</th><th>修订</th></tr></thead><tbody id="scan-rows"><tr><td colspan="3" class="empty">正在读取卷</td></tr></tbody></table></div>
+        <div class="panel-foot"><span id="scan-summary">—</span><button id="next" class="button secondary" disabled type="button">下一页</button></div>
+      </section>
+      <section class="panel writer">
+        <div class="panel-title"><div><h3>原子批次</h3><p>提交成功后返回耐久序号。</p></div></div>
+        <label for="changes">操作 JSON</label>
+        <textarea id="changes" rows="9" spellcheck="false">[
+  {"key":"shoal/a14","value":"细砾"}
+]</textarea>
+        <div class="samples"><button type="button" id="sample-base" class="text-button">填入初始样本</button><button type="button" id="sample-change" class="text-button">填入更新样本</button></div>
+        <p class="schema-note"><code>value</code> 写入 · <code>delete: true</code> 删除 · <code>if_seq</code> 比对修订</p>
+        <button id="commit" type="button" class="button primary">提交批次</button>
+        <p class="feedback" id="commit-state" role="status"></p>
+      </section>
+    </div>
+    <section class="panel section" id="storage">
+      <div class="panel-title"><div><h3>落盘与归并</h3><p id="job-state" role="status">暂无维护作业</p></div><div class="actions"><button id="flush" type="button" class="button secondary">内存层落盘</button><button id="compact" type="button" class="button primary">归并不可变段</button></div></div>
+      <div class="table-wrap"><table><thead><tr><th>段文件</th><th>键范围</th><th>记录</th><th>墓碑</th><th>字节</th></tr></thead><tbody id="run-rows"></tbody></table></div>
+      <p class="detail" id="mounted"></p>
+    </section>
+    <section class="panel section" id="rehearsal">
+      <div class="panel-title"><div><h3>隔离恢复演练</h3><p>在独立临时卷运行，核对确认号与连续两次重开。</p></div></div>
+      <form id="rehearsal-form" class="actions">
+        <label>场景<select name="case"><option value="clean">正常退出</option><option value="killed">强制终止</option><option value="torn-tail">WAL 尾帧截断</option><option value="reordered">完整 WAL 帧乱序</option><option value="short-run">已发布段缺尾</option></select></label>
+        <button class="button primary" type="submit">运行演练</button>
+      </form>
+      <p class="feedback" id="rehearsal-state" role="status"></p>
+      <div id="rehearsal-result" hidden>
+        <div class="table-wrap"><table><thead><tr><th>观察点</th><th>结论</th><th>可见序号</th><th>耗时</th></tr></thead><tbody id="rehearsal-rows"></tbody></table></div>
+        <details><summary>查看完整观测</summary><pre id="rehearsal-json"></pre></details>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

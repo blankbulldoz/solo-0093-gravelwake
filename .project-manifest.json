@@ -1,0 +1,300 @@
+{
+  "project_name": "砾汛",
+  "description": "真实文件上的有序键值树与恢复工作台",
+  "project_shape": "fullstack",
+  "language": "Python",
+  "modules": [
+    {
+      "id": "http",
+      "responsibility": "HTTP 请求约束和错误",
+      "source": [
+        "gravelwake/http_server.py",
+        "gravelwake/http_input.py",
+        "gravelwake/routes.py"
+      ]
+    },
+    {
+      "id": "commit",
+      "responsibility": "原子条件批次",
+      "source": [
+        "gravelwake/engine.py",
+        "gravelwake/batch.py",
+        "gravelwake/records.py"
+      ]
+    },
+    {
+      "id": "wal",
+      "responsibility": "WAL 帧与连续提交",
+      "source": [
+        "gravelwake/wal.py",
+        "gravelwake/frames.py"
+      ]
+    },
+    {
+      "id": "runs",
+      "responsibility": "不可变段编码和索引",
+      "source": [
+        "gravelwake/runfile.py",
+        "gravelwake/records.py"
+      ]
+    },
+    {
+      "id": "catalog",
+      "responsibility": "清单、安全写入和目录所有权",
+      "source": [
+        "gravelwake/catalog.py",
+        "gravelwake/disk.py",
+        "gravelwake/layout.py",
+        "gravelwake/ownership.py"
+      ]
+    },
+    {
+      "id": "view",
+      "responsibility": "固定图像、生命周期与页边界",
+      "source": [
+        "gravelwake/views.py",
+        "gravelwake/image.py",
+        "gravelwake/paging.py"
+      ]
+    },
+    {
+      "id": "merge",
+      "responsibility": "归并结果及维护作业调度",
+      "source": [
+        "gravelwake/compaction.py",
+        "gravelwake/merge.py",
+        "gravelwake/jobs.py"
+      ]
+    },
+    {
+      "id": "mount",
+      "responsibility": "校验、重放、尾部修复及遗留回收",
+      "source": [
+        "gravelwake/recovery.py",
+        "gravelwake/catalog.py",
+        "gravelwake/wal.py"
+      ]
+    },
+    {
+      "id": "rehearsal",
+      "responsibility": "独立进程演练、现场收集与复读",
+      "source": [
+        "gravelwake/rehearsal.py",
+        "gravelwake/rehearsal_worker.py",
+        "gravelwake/sample_damage.py"
+      ]
+    },
+    {
+      "id": "browser",
+      "responsibility": "读写、维护与恢复工作面",
+      "source": [
+        "web/index.html"
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "id": "atomic-commit",
+      "name": "提交带条件批次",
+      "entry": "POST /api/commit",
+      "module_ids": [
+        "http",
+        "commit",
+        "wal",
+        "view"
+      ],
+      "steps": [
+        "验证同一读状态上的全部条件",
+        "耐久后只发布完整的一批"
+      ],
+      "success": "并发争同一修订只有一个成功",
+      "failure": "失败批次的其他键泄漏或耗用序号",
+      "verification": "python3 examples/walkthrough.py atomic-commit"
+    },
+    {
+      "id": "stable-scan",
+      "name": "固定视图翻页",
+      "entry": "GET /api/scan",
+      "module_ids": [
+        "http",
+        "view",
+        "commit",
+        "runs",
+        "merge"
+      ],
+      "steps": [
+        "固定活跃层和不可变段图像",
+        "合并可见键并从排除边界续读"
+      ],
+      "success": "并发墓碑写和归并后原页完整",
+      "failure": "固定视图被新版本或回收改变",
+      "verification": "python3 examples/walkthrough.py stable-scan"
+    },
+    {
+      "id": "online-maintenance",
+      "name": "在线归并",
+      "entry": "POST /api/maintenance",
+      "module_ids": [
+        "http",
+        "merge",
+        "catalog",
+        "runs",
+        "commit",
+        "view"
+      ],
+      "steps": [
+        "从已落盘的段捕获归并集合",
+        "发布段集仍保留前台 WAL"
+      ],
+      "success": "最新序号可前进，旧图像持续可读",
+      "failure": "归并发布覆盖并行提交或复活墓碑",
+      "verification": "python3 examples/walkthrough.py online-maintenance"
+    },
+    {
+      "id": "wal-rotate",
+      "name": "内存层落盘换代",
+      "entry": "POST /api/maintenance",
+      "module_ids": [
+        "http",
+        "commit",
+        "runs",
+        "wal",
+        "catalog"
+      ],
+      "steps": [
+        "构建完整段与空 WAL",
+        "切换已覆盖序号并回收旧文件"
+      ],
+      "success": "已知视图不变，空内存层不换代",
+      "failure": "WAL 已撤而段未进入清单",
+      "verification": "python3 examples/walkthrough.py wal-rotate"
+    },
+    {
+      "id": "view-release",
+      "name": "视图额度与释放",
+      "entry": "POST /api/views; DELETE /api/views/{view}",
+      "module_ids": [
+        "http",
+        "view",
+        "commit",
+        "browser"
+      ],
+      "steps": [
+        "在锁内选择稳定图像和租约",
+        "过期或显式释放原标识"
+      ],
+      "success": "17 号请求被拒，释放后可新建",
+      "failure": "老标识串到后续读图像",
+      "verification": "python3 examples/walkthrough.py view-release"
+    },
+    {
+      "id": "clean",
+      "name": "正常退出后的恢复",
+      "entry": "POST /api/rehearsal",
+      "module_ids": [
+        "http",
+        "rehearsal",
+        "mount",
+        "wal",
+        "view"
+      ],
+      "steps": [
+        "记录三个确认序号及两种视图",
+        "正常退出后重开两次"
+      ],
+      "success": "重放一个未落盘帧并保持全体可见行",
+      "failure": "打开成功但丢掉最后一批",
+      "verification": "python3 examples/walkthrough.py clean"
+    },
+    {
+      "id": "killed",
+      "name": "进程被强制终止后的恢复",
+      "entry": "POST /api/rehearsal",
+      "module_ids": [
+        "http",
+        "rehearsal",
+        "mount",
+        "catalog",
+        "view"
+      ],
+      "steps": [
+        "进程内读取并从独立管道交出确认",
+        "强制终止再由新进程打开"
+      ],
+      "success": "两次打开保持最新结果",
+      "failure": "只存在于进程内的状态被当作已耐久",
+      "verification": "python3 examples/walkthrough.py killed"
+    },
+    {
+      "id": "torn-tail",
+      "name": "末帧不完整的恢复",
+      "entry": "POST /api/rehearsal",
+      "module_ids": [
+        "http",
+        "rehearsal",
+        "mount",
+        "wal",
+        "commit"
+      ],
+      "steps": [
+        "在限制卷写入缺尾的未承诺批次",
+        "恢复完整序号并同步截去尾部"
+      ],
+      "success": "两次结果相同，第二次无需再修复",
+      "failure": "未承诺批次出现部分可见行",
+      "verification": "python3 examples/walkthrough.py torn-tail"
+    },
+    {
+      "id": "reordered",
+      "name": "拒绝完整帧乱序",
+      "entry": "POST /api/rehearsal",
+      "module_ids": [
+        "http",
+        "rehearsal",
+        "mount",
+        "wal",
+        "commit"
+      ],
+      "steps": [
+        "生成两个结构和校验完整的帧",
+        "以倒置次序交给真实恢复路径"
+      ],
+      "success": "连续两次拒绝并解释序号不连续",
+      "failure": "完整字节被误判为可重放",
+      "verification": "python3 examples/walkthrough.py reordered"
+    },
+    {
+      "id": "short-run",
+      "name": "拒绝已发布的短段",
+      "entry": "POST /api/rehearsal",
+      "module_ids": [
+        "http",
+        "rehearsal",
+        "mount",
+        "runs",
+        "catalog"
+      ],
+      "steps": [
+        "保留目录发布记录并截短已引用段",
+        "重新打开前核验记录与摘要"
+      ],
+      "success": "两次都拒绝已引用的无效段",
+      "failure": "裁掉段尾后擅自服务部分状态",
+      "verification": "python3 examples/walkthrough.py short-run"
+    }
+  ],
+  "complexity": {
+    "mechanisms": [
+      "state_machine",
+      "resource_lifecycle",
+      "concurrency",
+      "versioning_audit",
+      "recovery_rollback",
+      "batch_transaction",
+      "delete_removal",
+      "snapshot_consistency",
+      "idempotency",
+      "capacity"
+    ]
+  }
+}

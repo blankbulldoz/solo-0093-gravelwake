@@ -1,0 +1,7 @@
+{
+  "first": [{"key":"shoal/a14","value":"细砾"},{"key":"shoal/a19","value":"薄砂"},{"key":"ridge/k07","value":"基岩"}],
+  "second": [{"key":"shoal/a14","delete":true},{"key":"shoal/a19","value":"粗砂"},{"key":"ridge/k09","value":"角砾"}],
+  "third": [{"key":"ridge/k07","value":"片麻岩"},{"key":"shoal/a21","value":"砾砂"}],
+  "pending": [{"key":"ridge/k11","value":"尾帧样本"},{"key":"ridge/k12","value":"同批样本"}],
+  "comparison": {"lower":"ridge/","upper":"shoal/z","limit":200}
+}

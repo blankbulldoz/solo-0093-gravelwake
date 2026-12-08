@@ -1,0 +1,55 @@
+{
+  "project_shape": "fullstack",
+  "language": "Python",
+  "testing": "deferred",
+  "source_extensions": [
+    ".py",
+    ".html",
+    ".js",
+    ".css"
+  ],
+  "build_command": "python3 -m compileall -q gravelwake examples",
+  "start_command": "python3 -m gravelwake",
+  "workflow_checks": [
+    {
+      "workflow_id": "atomic-commit",
+      "command": "python3 examples/walkthrough.py atomic-commit"
+    },
+    {
+      "workflow_id": "stable-scan",
+      "command": "python3 examples/walkthrough.py stable-scan"
+    },
+    {
+      "workflow_id": "online-maintenance",
+      "command": "python3 examples/walkthrough.py online-maintenance"
+    },
+    {
+      "workflow_id": "wal-rotate",
+      "command": "python3 examples/walkthrough.py wal-rotate"
+    },
+    {
+      "workflow_id": "view-release",
+      "command": "python3 examples/walkthrough.py view-release"
+    },
+    {
+      "workflow_id": "clean",
+      "command": "python3 examples/walkthrough.py clean"
+    },
+    {
+      "workflow_id": "killed",
+      "command": "python3 examples/walkthrough.py killed"
+    },
+    {
+      "workflow_id": "torn-tail",
+      "command": "python3 examples/walkthrough.py torn-tail"
+    },
+    {
+      "workflow_id": "reordered",
+      "command": "python3 examples/walkthrough.py reordered"
+    },
+    {
+      "workflow_id": "short-run",
+      "command": "python3 examples/walkthrough.py short-run"
+    }
+  ]
+}

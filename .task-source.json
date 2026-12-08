@@ -1,0 +1,849 @@
+{
+  "task_source_schema_version": 1,
+  "cc_feedback_profile": "cc-feedback-2611",
+  "project_domain": "系统与存储",
+  "project_subdirection": "WAL/LSM 并发与崩溃恢复",
+  "supported_task_types": [
+    "功能开发",
+    "功能优化",
+    "代码重构",
+    "质量保障",
+    "项目维护",
+    "依赖升级与迁移",
+    "技术讨论",
+    "问题排查与诊断",
+    "部署运维"
+  ],
+  "type_coverage": {
+    "功能开发": {
+      "status": "supported",
+      "reason": "有独立可挂接的批次、区间、持有视图与降级打开四类能力。",
+      "source_anchors": [
+        "gravelwake/engine.py",
+        "gravelwake/image.py",
+        "gravelwake/views.py",
+        "gravelwake/recovery.py"
+      ]
+    },
+    "功能优化": {
+      "status": "supported",
+      "reason": "已有持续维护、续页、重开核对三个行为可以进一步演进。",
+      "source_anchors": [
+        "gravelwake/jobs.py",
+        "gravelwake/paging.py",
+        "gravelwake/rehearsal.py"
+      ]
+    },
+    "代码重构": {
+      "status": "supported",
+      "reason": "挂载校验与持久修改边界适合按职责重构。",
+      "source_anchors": [
+        "gravelwake/recovery.py",
+        "gravelwake/engine.py"
+      ]
+    },
+    "质量保障": {
+      "status": "supported",
+      "reason": "能用实际文件、作业窗口和确认流核验进程中断矩阵。",
+      "source_anchors": [
+        "gravelwake/engine.py",
+        "gravelwake/rehearsal.py"
+      ]
+    },
+    "项目维护": {
+      "status": "supported",
+      "reason": "有多种实测重开结果，需要形成可执行、可复核的值班交接。",
+      "source_anchors": [
+        "gravelwake/recovery.py",
+        "gravelwake/rehearsal.py",
+        "gravelwake/wal.py"
+      ]
+    },
+    "依赖升级与迁移": {
+      "status": "supported",
+      "reason": "文件格式严格升级有迁移对象和两次打开契约，已有完整公开格式实现；本批 10 个槽位未选。",
+      "source_anchors": [
+        "gravelwake/catalog.py",
+        "gravelwake/frames.py",
+        "gravelwake/runfile.py"
+      ]
+    },
+    "技术讨论": {
+      "status": "supported",
+      "reason": "落盘锁与后台归并的不同临界区支持测量驱动的架构选择；本批未选。",
+      "source_anchors": [
+        "gravelwake/engine.py",
+        "gravelwake/jobs.py",
+        "gravelwake/compaction.py"
+      ]
+    },
+    "问题排查与诊断": {
+      "status": "supported",
+      "reason": "严格重放分类可以以卷文件和盘面为证据研究实际异常；本批未选。",
+      "source_anchors": [
+        "gravelwake/recovery.py",
+        "gravelwake/wal.py",
+        "gravelwake/runfile.py"
+      ]
+    },
+    "部署运维": {
+      "status": "supported",
+      "reason": "独占卷锁、已有卷和服务退出顺序支撑实际挂载交接；本批未选。",
+      "source_anchors": [
+        "gravelwake/ownership.py",
+        "gravelwake/engine.py",
+        "gravelwake/http_server.py"
+      ]
+    },
+    "泛Agent需求": {
+      "status": "unsupported",
+      "reason": "当前演练能支持制作交接输入，独立于质量保障及项目维护的困难级用户目标未证实。",
+      "source_anchors": [
+        "gravelwake/rehearsal.py"
+      ]
+    },
+    "Bugfix": {
+      "status": "no_verified_defect",
+      "reason": "隔离负面工况符合公开行为，未核实可单列的基线缺陷。",
+      "source_anchors": [
+        "gravelwake/recovery.py",
+        "gravelwake/batch.py"
+      ]
+    }
+  },
+  "prompt_contract": {
+    "schema_version": 1,
+    "mode": "integrated",
+    "baseline_tier": "deep-task-ready",
+    "generation_scope": {
+      "mode": "all_supported"
+    },
+    "maximum_project_prompts": 10,
+    "minimum_active_prompts": {},
+    "minimum_anchors": {},
+    "capacity_floor": {
+      "modules": 8,
+      "workflows": 10,
+      "mechanisms": 8,
+      "entities": 8,
+      "state_machines": 5,
+      "extension_seams": 12,
+      "tension_points": 10
+    }
+  },
+  "entities": [
+    {
+      "id": "batch",
+      "label": "原子批次",
+      "invariants": [
+        "一个耐久序号包含全部变更"
+      ]
+    },
+    {
+      "id": "frame",
+      "label": "WAL 帧",
+      "invariants": [
+        "完整校验且序号连续才重放"
+      ]
+    },
+    {
+      "id": "catalog",
+      "label": "卷清单",
+      "invariants": [
+        "选择当前 WAL 和全部可见段"
+      ]
+    },
+    {
+      "id": "run",
+      "label": "不可变段",
+      "invariants": [
+        "严格排序且摘要与清单相同"
+      ]
+    },
+    {
+      "id": "record",
+      "label": "键修订",
+      "invariants": [
+        "每键以序号最大的可见修订为准"
+      ]
+    },
+    {
+      "id": "pin",
+      "label": "读视图",
+      "invariants": [
+        "在生命周期内读同一代图像"
+      ]
+    },
+    {
+      "id": "job",
+      "label": "维护作业",
+      "invariants": [
+        "同一卷同一时间一个维护作业"
+      ]
+    },
+    {
+      "id": "rehearsal",
+      "label": "隔离演练",
+      "invariants": [
+        "当前卷不参与临时卷的异常构造"
+      ]
+    },
+    {
+      "id": "mount",
+      "label": "卷打开状态",
+      "invariants": [
+        "校验失败不能开始服务"
+      ]
+    }
+  ],
+  "state_machines": [
+    {
+      "subject": "batch",
+      "states": [
+        "validated",
+        "conflict",
+        "durable",
+        "published"
+      ],
+      "transitions": [
+        "validated->conflict",
+        "validated->durable",
+        "durable->published"
+      ]
+    },
+    {
+      "subject": "pin",
+      "states": [
+        "active",
+        "released",
+        "expired"
+      ],
+      "transitions": [
+        "active->released",
+        "active->expired"
+      ]
+    },
+    {
+      "subject": "job",
+      "states": [
+        "running",
+        "complete",
+        "failed"
+      ],
+      "transitions": [
+        "running->complete",
+        "running->failed"
+      ]
+    },
+    {
+      "subject": "catalog",
+      "states": [
+        "prepared",
+        "current",
+        "retired"
+      ],
+      "transitions": [
+        "prepared->current",
+        "current->retired"
+      ]
+    },
+    {
+      "subject": "mount",
+      "states": [
+        "validating",
+        "opened",
+        "refused"
+      ],
+      "transitions": [
+        "validating->opened",
+        "validating->refused"
+      ]
+    },
+    {
+      "subject": "rehearsal",
+      "states": [
+        "prepare",
+        "exit",
+        "reopen",
+        "compare"
+      ],
+      "transitions": [
+        "prepare->exit",
+        "exit->reopen",
+        "reopen->compare"
+      ]
+    }
+  ],
+  "capability_families": [
+    {
+      "family": "有序数据导入",
+      "occupied_by": [
+        "batch"
+      ],
+      "available": true
+    },
+    {
+      "family": "范围删除",
+      "occupied_by": [
+        "record"
+      ],
+      "available": true
+    },
+    {
+      "family": "跨进程固定视图",
+      "occupied_by": [
+        "pin"
+      ],
+      "available": true
+    },
+    {
+      "family": "降级读取",
+      "occupied_by": [
+        "mount"
+      ],
+      "available": true
+    },
+    {
+      "family": "维护推进",
+      "occupied_by": [
+        "job"
+      ],
+      "available": true
+    },
+    {
+      "family": "分页交付预算",
+      "occupied_by": [
+        "pin"
+      ],
+      "available": true
+    },
+    {
+      "family": "有回执的恢复核对",
+      "occupied_by": [
+        "rehearsal"
+      ],
+      "available": true
+    },
+    {
+      "family": "恢复职责分层",
+      "occupied_by": [
+        "mount"
+      ],
+      "available": true
+    },
+    {
+      "family": "进程中断验证",
+      "occupied_by": [
+        "catalog"
+      ],
+      "available": true
+    },
+    {
+      "family": "恢复当班交接",
+      "occupied_by": [
+        "mount"
+      ],
+      "available": true
+    }
+  ],
+  "extension_seams": [
+    {
+      "id": "commit-receipt",
+      "anchor": "gravelwake/engine.py",
+      "entry": "Volume.commit",
+      "distinct_outcome": "耐久批次确认"
+    },
+    {
+      "id": "range-view",
+      "anchor": "gravelwake/image.py",
+      "entry": "Image.visible",
+      "distinct_outcome": "按序输出最新可见键"
+    },
+    {
+      "id": "pin-lifetime",
+      "anchor": "gravelwake/views.py",
+      "entry": "Views.pin",
+      "distinct_outcome": "固定图像可跨落盘"
+    },
+    {
+      "id": "mount-result",
+      "anchor": "gravelwake/recovery.py",
+      "entry": "mount",
+      "distinct_outcome": "区分恢复后的打开结果"
+    },
+    {
+      "id": "maintenance-job",
+      "anchor": "gravelwake/jobs.py",
+      "entry": "Jobs.start",
+      "distinct_outcome": "生效作业的状态可观察"
+    },
+    {
+      "id": "paging",
+      "anchor": "gravelwake/paging.py",
+      "entry": "page",
+      "distinct_outcome": "给出实际页边界"
+    },
+    {
+      "id": "rehearsal",
+      "anchor": "gravelwake/rehearsal.py",
+      "entry": "rehearse",
+      "distinct_outcome": "在隔离卷比较两次打开"
+    },
+    {
+      "id": "conditional-write",
+      "anchor": "gravelwake/batch.py",
+      "entry": "build_records",
+      "distinct_outcome": "条件失败在提交前返回"
+    },
+    {
+      "id": "frame-traverse",
+      "anchor": "gravelwake/wal.py",
+      "entry": "replay",
+      "distinct_outcome": "识别最后有效边界"
+    },
+    {
+      "id": "covered-transition",
+      "anchor": "gravelwake/engine.py",
+      "entry": "_flush",
+      "distinct_outcome": "活跃层转化为不可变段"
+    },
+    {
+      "id": "staged-output",
+      "anchor": "gravelwake/runfile.py",
+      "entry": "write_run",
+      "distinct_outcome": "区分段准备与实际发布"
+    },
+    {
+      "id": "live-footprint",
+      "anchor": "gravelwake/engine.py",
+      "entry": "status",
+      "distinct_outcome": "查询当前目录和已覆盖序号"
+    }
+  ],
+  "tension_points": [
+    {
+      "workflow_id": "atomic-commit",
+      "description": "验证同一读状态上的全部条件；耐久后只发布完整的一批",
+      "observable_failure": "失败批次的其他键泄漏或耗用序号"
+    },
+    {
+      "workflow_id": "stable-scan",
+      "description": "固定活跃层和不可变段图像；合并可见键并从排除边界续读",
+      "observable_failure": "固定视图被新版本或回收改变"
+    },
+    {
+      "workflow_id": "online-maintenance",
+      "description": "从已落盘的段捕获归并集合；发布段集仍保留前台 WAL",
+      "observable_failure": "归并发布覆盖并行提交或复活墓碑"
+    },
+    {
+      "workflow_id": "wal-rotate",
+      "description": "构建完整段与空 WAL；切换已覆盖序号并回收旧文件",
+      "observable_failure": "WAL 已撤而段未进入清单"
+    },
+    {
+      "workflow_id": "view-release",
+      "description": "在锁内选择稳定图像和租约；过期或显式释放原标识",
+      "observable_failure": "老标识串到后续读图像"
+    },
+    {
+      "workflow_id": "clean",
+      "description": "记录三个确认序号及两种视图；正常退出后重开两次",
+      "observable_failure": "打开成功但丢掉最后一批"
+    },
+    {
+      "workflow_id": "killed",
+      "description": "进程内读取并从独立管道交出确认；强制终止再由新进程打开",
+      "observable_failure": "只存在于进程内的状态被当作已耐久"
+    },
+    {
+      "workflow_id": "torn-tail",
+      "description": "在限制卷写入缺尾的未承诺批次；恢复完整序号并同步截去尾部",
+      "observable_failure": "未承诺批次出现部分可见行"
+    },
+    {
+      "workflow_id": "reordered",
+      "description": "生成两个结构和校验完整的帧；以倒置次序交给真实恢复路径",
+      "observable_failure": "完整字节被误判为可重放"
+    },
+    {
+      "workflow_id": "short-run",
+      "description": "保留目录发布记录并截短已引用段；重新打开前核验记录与摘要",
+      "observable_failure": "裁掉段尾后擅自服务部分状态"
+    }
+  ],
+  "prompt_anchors": [
+    {
+      "id": "sealed-import",
+      "task_type": "功能开发",
+      "capability_family": "有序数据导入",
+      "subject": "batch",
+      "state": "待受理",
+      "invariant": "当前修订与输入所有权共同决定能否提交",
+      "observable": "完整原子提交回执",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "atomic-commit"
+      ],
+      "source_anchors": [
+        "gravelwake/engine.py",
+        "gravelwake/batch.py",
+        "gravelwake/wal.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gravelwake/engine.py",
+          "gravelwake/batch.py",
+          "gravelwake/wal.py"
+        ]
+      },
+      "extension_seam_id": "commit-receipt"
+    },
+    {
+      "id": "range-erase",
+      "task_type": "功能开发",
+      "capability_family": "范围删除",
+      "subject": "record",
+      "state": "跨层可见",
+      "invariant": "区间语义收敛到同一提交且保有旧图像",
+      "observable": "界内墓碑、界外未变、后写复活",
+      "primary_mechanism": "delete_removal",
+      "workflow_ids": [
+        "stable-scan"
+      ],
+      "source_anchors": [
+        "gravelwake/image.py",
+        "gravelwake/merge.py",
+        "gravelwake/engine.py",
+        "gravelwake/wal.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gravelwake/image.py",
+          "gravelwake/merge.py",
+          "gravelwake/engine.py",
+          "gravelwake/wal.py"
+        ]
+      },
+      "extension_seam_id": "range-view"
+    },
+    {
+      "id": "persistent-view",
+      "task_type": "功能开发",
+      "capability_family": "跨进程固定视图",
+      "subject": "pin",
+      "state": "进程内固定",
+      "invariant": "开放视图始终读同一修订",
+      "observable": "再打开同名视图取历史结果",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "view-release"
+      ],
+      "source_anchors": [
+        "gravelwake/views.py",
+        "gravelwake/image.py",
+        "gravelwake/catalog.py",
+        "gravelwake/engine.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gravelwake/views.py",
+          "gravelwake/image.py",
+          "gravelwake/catalog.py",
+          "gravelwake/engine.py"
+        ]
+      },
+      "extension_seam_id": "pin-lifetime"
+    },
+    {
+      "id": "recovery-salvage",
+      "task_type": "功能开发",
+      "capability_family": "降级读取",
+      "subject": "mount",
+      "state": "打开被拒",
+      "invariant": "只有来源和完整性明确的记录可承诺",
+      "observable": "可信覆盖范围可读，未知范围显式",
+      "primary_mechanism": "recovery_rollback",
+      "workflow_ids": [
+        "short-run"
+      ],
+      "source_anchors": [
+        "gravelwake/recovery.py",
+        "gravelwake/runfile.py",
+        "gravelwake/catalog.py",
+        "gravelwake/wal.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gravelwake/recovery.py",
+          "gravelwake/runfile.py",
+          "gravelwake/catalog.py",
+          "gravelwake/wal.py"
+        ]
+      },
+      "extension_seam_id": "mount-result"
+    },
+    {
+      "id": "incremental-compaction",
+      "task_type": "功能优化",
+      "capability_family": "维护推进",
+      "subject": "job",
+      "state": "一次作业",
+      "invariant": "发布边界不得掩盖后来写入",
+      "observable": "逐步完成的归并结果",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "online-maintenance"
+      ],
+      "source_anchors": [
+        "gravelwake/jobs.py",
+        "gravelwake/engine.py",
+        "gravelwake/compaction.py",
+        "gravelwake/catalog.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gravelwake/jobs.py",
+          "gravelwake/engine.py",
+          "gravelwake/compaction.py",
+          "gravelwake/catalog.py"
+        ]
+      }
+    },
+    {
+      "id": "bounded-pages",
+      "task_type": "功能优化",
+      "capability_family": "分页交付预算",
+      "subject": "pin",
+      "state": "已固定需续页",
+      "invariant": "同一图像的每个活值恰好返回一次",
+      "observable": "预算下的稳定页边界",
+      "primary_mechanism": "capacity",
+      "workflow_ids": [
+        "stable-scan"
+      ],
+      "source_anchors": [
+        "gravelwake/paging.py",
+        "gravelwake/image.py",
+        "gravelwake/http_server.py",
+        "gravelwake/records.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gravelwake/paging.py",
+          "gravelwake/image.py",
+          "gravelwake/http_server.py",
+          "gravelwake/records.py"
+        ]
+      }
+    },
+    {
+      "id": "receipt-rehearsal",
+      "task_type": "功能优化",
+      "capability_family": "有回执的恢复核对",
+      "subject": "rehearsal",
+      "state": "已比较",
+      "invariant": "缺少确认和未实际提交的语义不同",
+      "observable": "逐提交列确认与看到的结论",
+      "primary_mechanism": "recovery_rollback",
+      "workflow_ids": [
+        "torn-tail"
+      ],
+      "source_anchors": [
+        "gravelwake/rehearsal.py",
+        "gravelwake/rehearsal_worker.py",
+        "gravelwake/recovery.py",
+        "gravelwake/wal.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gravelwake/rehearsal.py",
+          "gravelwake/rehearsal_worker.py",
+          "gravelwake/recovery.py",
+          "gravelwake/wal.py"
+        ]
+      }
+    },
+    {
+      "id": "recovery-boundary",
+      "task_type": "代码重构",
+      "capability_family": "恢复职责分层",
+      "subject": "mount",
+      "state": "正在打开",
+      "invariant": "校验、修复和回收阶段的提交边界一致",
+      "observable": "可检查待应用的影响，原启动一致",
+      "primary_mechanism": "resource_lifecycle",
+      "workflow_ids": [
+        "short-run"
+      ],
+      "source_anchors": [
+        "gravelwake/recovery.py",
+        "gravelwake/catalog.py",
+        "gravelwake/wal.py",
+        "gravelwake/engine.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gravelwake/recovery.py",
+          "gravelwake/catalog.py",
+          "gravelwake/wal.py",
+          "gravelwake/engine.py"
+        ]
+      }
+    },
+    {
+      "id": "publication-crash-matrix",
+      "task_type": "质量保障",
+      "capability_family": "进程中断验证",
+      "subject": "catalog",
+      "state": "清单切换",
+      "invariant": "清单选择的每个文件都真实可用",
+      "observable": "覆盖窗口的可重复自动验证",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "killed"
+      ],
+      "source_anchors": [
+        "gravelwake/engine.py",
+        "gravelwake/disk.py",
+        "gravelwake/catalog.py",
+        "gravelwake/recovery.py",
+        "gravelwake/rehearsal.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gravelwake/engine.py",
+          "gravelwake/disk.py",
+          "gravelwake/catalog.py",
+          "gravelwake/recovery.py",
+          "gravelwake/rehearsal.py"
+        ]
+      }
+    },
+    {
+      "id": "operator-runbook",
+      "task_type": "项目维护",
+      "capability_family": "恢复当班交接",
+      "subject": "mount",
+      "state": "待判断",
+      "invariant": "只能按已验证持久状态解除停服",
+      "observable": "可执行值班判定和证据索引",
+      "primary_mechanism": "recovery_rollback",
+      "workflow_ids": [
+        "reordered"
+      ],
+      "source_anchors": [
+        "gravelwake/recovery.py",
+        "gravelwake/wal.py",
+        "gravelwake/runfile.py",
+        "gravelwake/rehearsal.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gravelwake/recovery.py",
+          "gravelwake/wal.py",
+          "gravelwake/runfile.py",
+          "gravelwake/rehearsal.py"
+        ]
+      }
+    },
+    {
+      "id": "volume-format",
+      "task_type": "依赖升级与迁移",
+      "capability_family": "兼容卷格式",
+      "subject": "volume-format",
+      "state": "打开独立卷",
+      "invariant": "发布清单与可重放位置一致",
+      "observable": "重开前后的读结果及分类",
+      "primary_mechanism": "recovery_rollback",
+      "workflow_ids": [
+        "wal-rotate"
+      ],
+      "source_anchors": [
+        "gravelwake/catalog.py",
+        "gravelwake/frames.py",
+        "gravelwake/runfile.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gravelwake/catalog.py",
+          "gravelwake/frames.py",
+          "gravelwake/runfile.py"
+        ]
+      }
+    },
+    {
+      "id": "flush-latency",
+      "task_type": "技术讨论",
+      "capability_family": "临界区决策",
+      "subject": "flush-latency",
+      "state": "打开独立卷",
+      "invariant": "发布清单与可重放位置一致",
+      "observable": "重开前后的读结果及分类",
+      "primary_mechanism": "recovery_rollback",
+      "workflow_ids": [
+        "online-maintenance"
+      ],
+      "source_anchors": [
+        "gravelwake/engine.py",
+        "gravelwake/jobs.py",
+        "gravelwake/compaction.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gravelwake/engine.py",
+          "gravelwake/jobs.py",
+          "gravelwake/compaction.py"
+        ]
+      }
+    },
+    {
+      "id": "replay-order",
+      "task_type": "问题排查与诊断",
+      "capability_family": "已提交区间判断",
+      "subject": "replay-order",
+      "state": "打开独立卷",
+      "invariant": "发布清单与可重放位置一致",
+      "observable": "重开前后的读结果及分类",
+      "primary_mechanism": "recovery_rollback",
+      "workflow_ids": [
+        "reordered"
+      ],
+      "source_anchors": [
+        "gravelwake/recovery.py",
+        "gravelwake/wal.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gravelwake/recovery.py",
+          "gravelwake/wal.py"
+        ]
+      }
+    },
+    {
+      "id": "volume-ownership",
+      "task_type": "部署运维",
+      "capability_family": "挂载交接",
+      "subject": "volume-ownership",
+      "state": "打开独立卷",
+      "invariant": "发布清单与可重放位置一致",
+      "observable": "重开前后的读结果及分类",
+      "primary_mechanism": "recovery_rollback",
+      "workflow_ids": [
+        "killed"
+      ],
+      "source_anchors": [
+        "gravelwake/ownership.py",
+        "gravelwake/engine.py",
+        "gravelwake/http_server.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gravelwake/ownership.py",
+          "gravelwake/engine.py",
+          "gravelwake/http_server.py"
+        ]
+      }
+    }
+  ]
+}
