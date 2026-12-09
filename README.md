@@ -58,3 +58,15 @@ python3 examples/walkthrough.py short-run
 ```
 
 示例使用隔离目录和临时端口。基线暂缓独立自动化测试套件，通过运行真实工作流验证。工作台是本地开发工具，适用进程中断及可控磁盘文件工况；参见 [项目规格](PROJECT_SPEC.md) 的模型边界。
+
+## 卷恢复值班交接手册
+
+`handover/` 提供可在隔离目录照做的值班交接套件与中文手册 [handover/卷恢复值班手册.md](handover/卷恢复值班手册.md)：从同一个已确认起点派生尾帧未写完、完整帧失序、已发布段缺尾三种现场，源卷只读保全，独立交接记录预存预期卷指纹与最后回执；每案一份可写副本、同副本顺序两次真实打开，产出“可签字放行 / 继续封存 / 证据不足待补”三档证据与裁决，并演示记录缺失待补、同序号同键数错卷的指纹识别。
+
+```sh
+python3 handover/drill.py all        # 交班准备 + 接班人核对，端到端自检（退出码 0）
+python3 handover/drill.py prepare    # 仅交班人：建现场与独立交接记录
+python3 handover/drill.py run        # 仅接班人：指纹核对、两次打开、证据与 REPORT.md
+```
+
+最近一次实跑报告存档：[handover/evidence-report-sample.md](handover/evidence-report-sample.md)。

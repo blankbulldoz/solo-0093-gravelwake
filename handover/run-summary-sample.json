@@ -1,0 +1,79 @@
+{
+  "run_finished_at": "2026-12-09T11:01:50+00:00",
+  "lab": "/workspace/handover/lab",
+  "record_path": "/workspace/handover/lab/handoff/HANDOFF-RECORD.json",
+  "record_sha256": "335663b6b1b19d7ca9b1d9c18e1f59f970102cee1be378120d9835651662d74d",
+  "record_seal_ok": true,
+  "units": [
+    {
+      "unit": "torn-tail",
+      "title": "现场一 · 尾帧没写完（WAL 末帧截断，可截至完整边界）",
+      "verdict": "SIGN_RELEASE",
+      "verdict_cn": "可签字放行",
+      "release_allowed": true,
+      "matches_design": true,
+      "fingerprint_match": true,
+      "gate_pass_count": 12,
+      "gate_total": 12,
+      "evidence_dir": "evidence/torn-tail",
+      "work_copy": "work/torn-tail/copy",
+      "reason": "指纹一致、源卷保全、首开按完整边界恢复且二开幂等；恢复摘要与最后回执 seq=3 完全一致，未回执尾帧未入账"
+    },
+    {
+      "unit": "reordered",
+      "title": "现场二 · 尾部有完整但失序的记录（帧序号倒置）",
+      "verdict": "SEAL_CONTINUE",
+      "verdict_cn": "继续封存",
+      "release_allowed": false,
+      "matches_design": true,
+      "fingerprint_match": true,
+      "gate_pass_count": 11,
+      "gate_total": 11,
+      "evidence_dir": "evidence/reordered",
+      "work_copy": "work/reordered/copy",
+      "reason": "真实恢复路径两次确定性拒绝（wal-order），只读勘验独立印证；不得带缺陷放行"
+    },
+    {
+      "unit": "short-run",
+      "title": "现场三 · 一个已发布段缺尾（清单引用段被截短）",
+      "verdict": "SEAL_CONTINUE",
+      "verdict_cn": "继续封存",
+      "release_allowed": false,
+      "matches_design": true,
+      "fingerprint_match": true,
+      "gate_pass_count": 11,
+      "gate_total": 11,
+      "evidence_dir": "evidence/short-run",
+      "work_copy": "work/short-run/copy",
+      "reason": "真实恢复路径两次确定性拒绝（run-invalid），只读勘验独立印证；不得带缺陷放行"
+    },
+    {
+      "unit": "missing-record",
+      "title": "附加演示 A · 同一短尾样本但关键交接记录缺失",
+      "verdict": "PENDING_EVIDENCE",
+      "verdict_cn": "证据不足待补",
+      "release_allowed": false,
+      "matches_design": true,
+      "fingerprint_match": null,
+      "gate_pass_count": 4,
+      "gate_total": 6,
+      "evidence_dir": "evidence/missing-record",
+      "work_copy": null,
+      "reason": "关键独立交接记录缺失，无法用预存指纹与回执核对手上源卷"
+    },
+    {
+      "unit": "wrong-volume",
+      "title": "附加演示 B · 序号与键数相同的错卷（指纹识别）",
+      "verdict": "SEAL_CONTINUE",
+      "verdict_cn": "继续封存",
+      "release_allowed": false,
+      "matches_design": true,
+      "fingerprint_match": false,
+      "gate_pass_count": 6,
+      "gate_total": 7,
+      "evidence_dir": "evidence/wrong-volume",
+      "work_copy": "work/wrong-volume/copy",
+      "reason": "送核卷虽能正常打开且最后确认序号/可见键数与真卷相同，但实测指纹与交接记录预存指纹不符，识别为错卷"
+    }
+  ]
+}
