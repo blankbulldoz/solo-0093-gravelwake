@@ -11,13 +11,13 @@ from .encoding import decode
 from .errors import RequestError
 from .sample_damage import apply
 
-CASES = ("clean", "killed", "torn-tail", "reordered", "short-run")
+CASES = ("clean", "killed", "torn-tail", "reordered", "short-run", "publication-windows")
 _ADMISSION = BoundedSemaphore(1)
 _PROJECT = Path(__file__).resolve().parent.parent
 
 
-def _worker(mode, root):
-    return [sys.executable, "-m", "gravelwake.rehearsal_worker", mode, str(root)]
+def _worker(mode, root, *extra):
+    return [sys.executable, "-m", "gravelwake.rehearsal_worker", mode, str(root), *extra]
 
 
 def _prepare(root, kill):
@@ -60,6 +60,9 @@ def rehearse(case):
     if not _ADMISSION.acquire(blocking=False):
         raise RequestError("已有一个隔离演练运行中", 429)
     try:
+        if case == "publication-windows":
+            from .publication import matrix, sample_report
+            return matrix(sample_report=sample_report)
         with TemporaryDirectory(prefix="gw-rehearsal-") as directory:
             root = Path(directory)
             before, exit_code = _prepare(root, case != "clean")

@@ -2,9 +2,9 @@ from dataclasses import dataclass
 
 from . import wal
 from .catalog import Catalog
-from .disk import sync_directory
+from .disk import retire
 from .errors import VolumeError
-from .layout import CATALOG, owned
+from .layout import owned
 from .runfile import open_run
 
 
@@ -13,24 +13,24 @@ class Mounted:
     catalog: Catalog
     runs: tuple
     replay: wal.Replay
-    reclaimed: int
+    reclaimed: tuple
 
     def report(self):
         return {"generation": self.catalog.generation, "covered": self.catalog.covered,
                 "head": self.replay.sequence, "frames": self.replay.frames,
-                "tail_bytes": self.replay.tail_bytes, "orphan_files": self.reclaimed}
+                "tail_bytes": self.replay.tail_bytes, "orphan_files": len(self.reclaimed),
+                "reclaimed": list(self.reclaimed)}
 
 
 def reclaim(root, catalog):
+    """Retire every owned file the catalog no longer selects, syncing each."""
     live = {catalog.log, *(ref.name for ref in catalog.runs)}
-    deleted = 0
-    for path in root.iterdir():
-        if path.name not in live and owned(path.name) and path.is_file():
-            path.unlink()
-            deleted += 1
-    if deleted:
-        sync_directory(root)
-    return deleted
+    victims = sorted((path for path in root.iterdir()
+                      if path.name not in live and owned(path.name) and path.is_file()),
+                     key=lambda path: path.name)
+    for path in victims:
+        retire(path)
+    return [path.name for path in victims]
 
 
 def mount(root):

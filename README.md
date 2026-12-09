@@ -26,7 +26,7 @@ python3 -m gravelwake --data .gravelwake --port 8043
 | 释放视图 | `DELETE /api/views/{view}` | 释放后使用原标识返回 410 |
 | 扫描 | `GET /api/scan`，可带 `lower`、`upper`、`limit`、`view`、`after` | `rows` 按键排序，`next_after` 用于相同区间和固定视图的续页 |
 | 维护 | `POST /api/maintenance`，`{"kind":"flush"}` 或 `{"kind":"compact"}` | 返回后台作业，通过卷状态观察结果；并行维护申请返回 409 |
-| 恢复演练 | `POST /api/rehearsal`，`{"case":"torn-tail"}` | 中断前的回执、固定和最新视图，进程状态以及两次独立打开卷的结果；支持 `clean`、`killed`、`torn-tail`、`reordered`、`short-run` |
+| 恢复演练 | `POST /api/rehearsal`，`{"case":"torn-tail"}` | 中断前的回执、固定和最新视图，进程状态以及两次独立打开卷的结果；支持 `clean`、`killed`、`torn-tail`、`reordered`、`short-run`、`publication-windows` |
 | 样本 | `GET /api/sample` | `fixtures/transect.json` 中的纯合成写入和读取区间 |
 
 键接受 1–96 个 ASCII 字母、数字或 `/._-`，值最多 4096 个 UTF-8 字节。删除用 `delete: true`，无值字段。每批最多 256 个不同键。`if_seq` 缺省为无条件更新，0 代表当前不可见，正数代表要求当前可见修订等于该值。HTTP 请求体上限 8 MiB。
@@ -55,6 +55,21 @@ python3 examples/walkthrough.py killed
 python3 examples/walkthrough.py torn-tail
 python3 examples/walkthrough.py reordered
 python3 examples/walkthrough.py short-run
+python3 examples/walkthrough.py publication-windows
 ```
 
 示例使用隔离目录和临时端口。基线暂缓独立自动化测试套件，通过运行真实工作流验证。工作台是本地开发工具，适用进程中断及可控磁盘文件工况；参见 [项目规格](PROJECT_SPEC.md) 的模型边界。
+
+### 发布窗口回归
+
+`publication-windows` 在临时卷上依次中断落盘与归并的三个发布窗口，每例都从空卷新建样本：
+
+| 窗口 | 磁盘现场 |
+| --- | --- |
+| `written` | 新段与空 WAL 已同步落盘，清单仍指向旧 WAL 与旧段集 |
+| `published` | 新清单已原子发布并同步，旧 WAL 与旧输入段仍在盘面 |
+| `retired` | 旧文件已回收且目录已同步，维护子进程尚未退出 |
+
+落盘样本两段启动（第 2 批留在内存层后中断落盘）；归并样本三段启动（内存层为空、至少三段输入），以清单和引用文件的换代证明命中归并自己的发布。子进程在故障前经独立管道交出已确认回执与预期键序、值和修订，其中一批同时覆盖并删除。父进程记录回执后核验窗口的磁盘证据，再以 SIGKILL 终止子进程，随后两个新进程各打开一次。两次打开都必须保留已确认记录、修订、水位与引用文件；遗留文件只在首次打开时清理，并计入首次清理统计。
+
+每例失败会归类为：`window`（未命中声明的窗口或磁盘证据不符）、`lost`（首次重开丢失已确认数据）、`diverged`（二次打开仍不收敛）、`harness`（验证环境异常）。在本机 Linux 临时卷上，六例从建样本到二次重开核对合计预算 20 秒；`examples/walkthrough.py publication-windows` 会检查该预算。

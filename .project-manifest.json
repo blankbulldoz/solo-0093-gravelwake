@@ -81,7 +81,8 @@
       "source": [
         "gravelwake/rehearsal.py",
         "gravelwake/rehearsal_worker.py",
-        "gravelwake/sample_damage.py"
+        "gravelwake/sample_damage.py",
+        "gravelwake/publication.py"
       ]
     },
     {
@@ -224,6 +225,28 @@
       "success": "两次打开保持最新结果",
       "failure": "只存在于进程内的状态被当作已耐久",
       "verification": "python3 examples/walkthrough.py killed"
+    },
+    {
+      "id": "publication-windows",
+      "name": "中断落盘与归并的发布窗口",
+      "entry": "POST /api/rehearsal",
+      "module_ids": [
+        "rehearsal",
+        "merge",
+        "catalog",
+        "runs",
+        "mount",
+        "wal",
+        "commit",
+        "view"
+      ],
+      "steps": [
+        "在落盘与归并的三个发布窗口分别强制终止",
+        "各例两次打开、核对确认记录与引用文件"
+      ],
+      "success": "六例命中窗口，已确认数据完整，首次清理遗留、二次打开收敛",
+      "failure": "未命中窗口、丢失已确认数据或二次打开不收敛",
+      "verification": "python3 examples/walkthrough.py publication-windows"
     },
     {
       "id": "torn-tail",

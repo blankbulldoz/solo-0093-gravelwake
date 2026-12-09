@@ -13,6 +13,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 
 class Workbench:
@@ -158,6 +159,24 @@ def recovery(app, cases):
     return results
 
 
+def publication_windows(app):
+    """Interrupt flush and compact at each publication window and reopen twice."""
+    from gravelwake.publication import matrix
+    report = matrix()
+    require(report["passed"], f"发布窗口回归失败：{report['failures']}")
+    require(report["within_budget"], "六例回归超出 20 秒预算")
+    require(app.status()["head"] == 0, "发布窗口回归修改了工作卷")
+    samples = [{"kind": item["kind"], "window": item["window"],
+                "sequence": item["receipt"]["sequence"], "head": item["first"]["head"],
+                "covered": item["first"]["covered"],
+                "orphan_first": item["first"]["orphan_files"],
+                "orphan_second": item["second"]["orphan_files"],
+                "references": item["first"]["references"],
+                "elapsed_ms": item["elapsed_ms"]} for item in report["samples"]]
+    return {"passed": report["passed"], "elapsed_ms": report["elapsed_ms"],
+            "budget_ms": report["budget_ms"], "samples": samples}
+
+
 def rotate(app):
     first = app.commit(app.call("/api/sample")["first"])
     before = app.status()
@@ -183,7 +202,8 @@ def release_view(app):
 
 
 FLOWS = {"atomic-commit": atomic_commit, "stable-scan": stable_scan,
-         "online-maintenance": maintenance, "wal-rotate": rotate, "view-release": release_view}
+         "online-maintenance": maintenance, "wal-rotate": rotate, "view-release": release_view,
+         "publication-windows": publication_windows}
 for sample_case in ("clean", "killed", "torn-tail", "reordered", "short-run"):
     FLOWS[sample_case] = lambda app, case=sample_case: recovery(app, (case,))
 

@@ -54,7 +54,7 @@
     <section class="panel section" id="rehearsal">
       <div class="panel-title"><div><h3>隔离恢复演练</h3><p>在独立临时卷运行，核对确认号与连续两次重开。</p></div></div>
       <form id="rehearsal-form" class="actions">
-        <label>场景<select name="case"><option value="clean">正常退出</option><option value="killed">强制终止</option><option value="torn-tail">WAL 尾帧截断</option><option value="reordered">完整 WAL 帧乱序</option><option value="short-run">已发布段缺尾</option></select></label>
+        <label>场景<select name="case"><option value="clean">正常退出</option><option value="killed">强制终止</option><option value="torn-tail">WAL 尾帧截断</option><option value="reordered">完整 WAL 帧乱序</option><option value="short-run">已发布段缺尾</option><option value="publication-windows">落盘与归并发布窗口</option></select></label>
         <button class="button primary" type="submit">运行演练</button>
       </form>
       <p class="feedback" id="rehearsal-state" role="status"></p>

@@ -40,6 +40,10 @@
       "command": "python3 examples/walkthrough.py killed"
     },
     {
+      "workflow_id": "publication-windows",
+      "command": "python3 examples/walkthrough.py publication-windows"
+    },
+    {
       "workflow_id": "torn-tail",
       "command": "python3 examples/walkthrough.py torn-tail"
     },

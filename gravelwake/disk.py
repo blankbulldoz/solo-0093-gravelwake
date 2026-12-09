@@ -23,3 +23,9 @@ def install(path, write):
         sync_directory(path.parent)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def retire(path):
+    """Remove a superseded file, then sync its directory entry."""
+    path.unlink()
+    sync_directory(path.parent)
