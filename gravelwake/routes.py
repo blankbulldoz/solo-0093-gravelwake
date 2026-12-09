@@ -30,6 +30,8 @@ def handle_route(handler):
             return volume.pin()
         if path == "/api/maintenance":
             return volume.start(body(handler, ("kind",))["kind"])
+        if path == "/api/swap":
+            return volume.swap(body(handler, ("left", "right")))
         if path == "/api/rehearsal":
             return rehearse(body(handler, ("case",))["case"])
     prefix = "/api/views/"

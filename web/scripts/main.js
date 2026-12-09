@@ -3,6 +3,7 @@ import {byId, info} from './display.js';
 import {bindMaintenance, renderVolume} from './maintenance.js';
 import {bindReader} from './reader.js';
 import {bindRehearsal} from './rehearsal.js';
+import {bindSwap} from './swap.js';
 
 let statusRevision = 0;
 async function refresh() {
@@ -20,6 +21,7 @@ async function refresh() {
 
 const readLatest = bindReader();
 bindMaintenance(refresh);
+bindSwap(refresh, readLatest);
 bindRehearsal();
 byId('refresh').addEventListener('click', () => { void refresh(); void readLatest(); });
 setInterval(refresh, 1800);

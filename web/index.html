@@ -11,7 +11,7 @@
 <body>
   <header class="masthead">
     <div class="identity"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><div><h1>砾汛</h1><p>存储工作台</p></div></div>
-    <nav aria-label="工作区"><a href="#reader">读写</a><a href="#storage">落盘与归并</a><a href="#rehearsal">恢复演练</a></nav>
+    <nav aria-label="工作区"><a href="#reader">读写</a><a href="#storage">落盘与归并</a><a href="#swap">前缀交换</a><a href="#rehearsal">恢复演练</a></nav>
     <span id="link-state" class="connection" role="status">连接中</span>
   </header>
   <main>
@@ -50,6 +50,15 @@
       <div class="panel-title"><div><h3>落盘与归并</h3><p id="job-state" role="status">暂无维护作业</p></div><div class="actions"><button id="flush" type="button" class="button secondary">内存层落盘</button><button id="compact" type="button" class="button primary">归并不可变段</button></div></div>
       <div class="table-wrap"><table><thead><tr><th>段文件</th><th>键范围</th><th>记录</th><th>墓碑</th><th>字节</th></tr></thead><tbody id="run-rows"></tbody></table></div>
       <p class="detail" id="mounted"></p>
+    </section>
+    <section class="panel section" id="swap">
+      <div class="panel-title"><div><h3>前缀交换</h3><p>一次确认的修订：对调两个前缀下的存活键，后缀原样保留，单边键原位成为墓碑。</p></div></div>
+      <form id="swap-form" class="actions">
+        <label>左前缀<input name="left" value="day/" required aria-label="左前缀"></label>
+        <label>右前缀<input name="right" value="night/" required aria-label="右前缀"></label>
+        <button class="button primary" type="submit">交换两前缀</button>
+      </form>
+      <p class="feedback" id="swap-state" role="status"></p>
     </section>
     <section class="panel section" id="rehearsal">
       <div class="panel-title"><div><h3>隔离恢复演练</h3><p>在独立临时卷运行，核对确认号与连续两次重开。</p></div></div>

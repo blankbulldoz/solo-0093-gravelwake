@@ -12,6 +12,7 @@ from .ownership import WriterLease
 from .paging import page, query_params
 from .recovery import mount, reclaim
 from .runfile import write_run
+from .swap import build_swap, parse_prefixes
 from .views import Views
 
 
@@ -141,16 +142,57 @@ class Volume:
             raise VolumeError("reopen-required", "持久状态待确认，请重新打开卷")
         if not self._working:
             return {"generation": self._catalog.generation, "covered": self._catalog.covered, "written": 0}
-        run = write_run(self.root, (self._working[name] for name in sorted(self._working)))
+        published = self._publish_layer(())
+        return {"generation": published["generation"], "covered": published["covered"],
+                "written": published["written"]}
+
+    def swap(self, raw):
+        left, right = parse_prefixes(raw)
+        with self._gate:
+            self._check()
+            sequence = self._head + 1
+            # One fixed image decides the whole revision; the gate keeps any
+            # concurrent commit either entirely before or entirely after it.
+            records = build_swap(self._image(), left, right, sequence)
+            try:
+                published = self._publish_layer(records)
+            except OSError:
+                self._poisoned = True
+                raise
+            return {"sequence": sequence, "generation": published["generation"],
+                    "covered": published["covered"], "count": len(records),
+                    "tombstones": sum(record.value is None for record in records),
+                    "written": published["written"], "run_bytes": published["run_bytes"],
+                    "wal_bytes": 0, "prefixes": {"left": left, "right": right}}
+
+    def _publish_layer(self, extra):
+        """Durably publish the active layer plus ``extra`` as one covered run.
+
+        The extra records belong to the next sequence and therefore override
+        any active-layer record on the same key. Unrelated active keys are
+        carried into the run so they remain visible. A fresh empty WAL and an
+        atomic catalog replacement make the revision all-or-nothing: a crash
+        before publication leaves the old catalog, a crash afterwards opens
+        straight into the new state.
+        """
+        sequence = self._head + 1 if extra else self._head
+        merged = {record.key: record for record in self._working.values()}
+        for record in extra:
+            current = merged.get(record.key)
+            if current is None or record.sequence > current.sequence:
+                merged[record.key] = record
+        run = write_run(self.root, (merged[name] for name in sorted(merged)))
         log = new_log()
         wal.create(self.root / log)
         runs = (*self._runs, run)
-        catalog = self._catalog.next(runs=(item.ref for item in runs), log=log, covered=self._head)
+        catalog = self._catalog.next(runs=(item.ref for item in runs), log=log, covered=sequence)
         self._publish(catalog, runs)
         self._working.clear()
+        self._head = sequence
         self._wal_bytes = 0
         reclaim(self.root, catalog)
-        return {"generation": catalog.generation, "covered": catalog.covered, "written": run.ref.count}
+        return {"generation": catalog.generation, "covered": catalog.covered,
+                "written": run.ref.count, "run_bytes": run.size}
 
     def _compact(self):
         with self._gate:

@@ -26,6 +26,7 @@ python3 -m gravelwake --data .gravelwake --port 8043
 | 释放视图 | `DELETE /api/views/{view}` | 释放后使用原标识返回 410 |
 | 扫描 | `GET /api/scan`，可带 `lower`、`upper`、`limit`、`view`、`after` | `rows` 按键排序，`next_after` 用于相同区间和固定视图的续页 |
 | 维护 | `POST /api/maintenance`，`{"kind":"flush"}` 或 `{"kind":"compact"}` | 返回后台作业，通过卷状态观察结果；并行维护申请返回 409 |
+| 前缀交换 | `POST /api/swap`，`{"left":"day/","right":"night/"}` | 一个确认修订内对调两前缀下的存活键，返回序号、修订数与墓碑数 |
 | 恢复演练 | `POST /api/rehearsal`，`{"case":"torn-tail"}` | 中断前的回执、固定和最新视图，进程状态以及两次独立打开卷的结果；支持 `clean`、`killed`、`torn-tail`、`reordered`、`short-run` |
 | 样本 | `GET /api/sample` | `fixtures/transect.json` 中的纯合成写入和读取区间 |
 
@@ -33,12 +34,17 @@ python3 -m gravelwake --data .gravelwake --port 8043
 
 扫描区间左闭右开，`after` 排除相等的键。`limit` 为 1–200，默认 40。多页读取先固定视图，并沿用其标识、起始键和结束键。单卷最多 16 个视图，默认 120 秒到期，进程重启后旧标识也会失效。
 
+前缀交换在一个确认修订内对调两个前缀下的全部存活键，后缀原样保留：同后缀的键取到对侧原值，仅一侧有的后缀在原位写入墓碑，因此被删的旧值不会从更早的段里重新冒出来。交换与普通提交在同一写者栅栏内串行，两笔确认有严格先后，不相干的键仍可继续写入；开始前已固定的读视图继续读到原图像。交换走与落盘相同的崩溃安全发布路径（先写不可变段与空 WAL，再原子替换清单），确认后即使立即终止进程，重开也直接进入交换后的状态，读不到半套结果。两个前缀相同或存在包含关系（一个是另一个的前缀）时返回 400 且卷不发生变化；两前缀下均无存活键同样拒绝且不耗序号。
+
 ```sh
 curl -s http://127.0.0.1:8043/api/volume
 curl -s -H 'Content-Type: application/json' \
   --data '{"changes":[{"key":"ridge/k07","value":"基岩","if_seq":0}]}' \
   http://127.0.0.1:8043/api/commit
 curl -s 'http://127.0.0.1:8043/api/scan?lower=ridge/&upper=shoal/z'
+curl -s -H 'Content-Type: application/json' \
+  --data '{"left":"day/","right":"night/"}' \
+  http://127.0.0.1:8043/api/swap
 ```
 
 ## 运行示例
@@ -55,6 +61,12 @@ python3 examples/walkthrough.py killed
 python3 examples/walkthrough.py torn-tail
 python3 examples/walkthrough.py reordered
 python3 examples/walkthrough.py short-run
+python3 examples/prefix_swap.py acceptance
+python3 examples/prefix_swap.py reject
+python3 examples/prefix_swap.py concurrent
+python3 examples/prefix_swap.py crash
 ```
+
+`prefix_swap.py` 用真实文件卷验收换班交换：`acceptance` 用两前缀合计 1,024 个存活键（键不超过 32 字节、ASCII 值不超过 64 字节）核对单边墓碑、同后缀换值、固定视图与 256 KiB 新增上限；`reject` 验证相同或包含前缀被拒且卷不变；`concurrent` 覆盖交换与客户写入的两种确认顺序；`crash` 在确认后硬终止进程并两次独立重开，核对结果一致。
 
 示例使用隔离目录和临时端口。基线暂缓独立自动化测试套件，通过运行真实工作流验证。工作台是本地开发工具，适用进程中断及可控磁盘文件工况；参见 [项目规格](PROJECT_SPEC.md) 的模型边界。
