@@ -2,6 +2,7 @@ from urllib.parse import urlsplit
 
 from .errors import RequestError
 from .fixtures import transect
+from .forensics import query_forensics
 from .http_input import body, scan_query
 from .rehearsal import rehearse
 from .webfiles import asset
@@ -32,6 +33,8 @@ def handle_route(handler):
             return volume.start(body(handler, ("kind",))["kind"])
         if path == "/api/rehearsal":
             return rehearse(body(handler, ("case",))["case"])
+        if path == "/api/forensic":
+            return query_forensics(volume.root, body(handler, ("keys",))["keys"])
     prefix = "/api/views/"
     if method == "DELETE" and path.startswith(prefix) and len(path) == len(prefix) + 32:
         volume.release(path[len(prefix):])

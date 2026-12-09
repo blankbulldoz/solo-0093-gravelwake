@@ -90,6 +90,16 @@
       "source": [
         "web/index.html"
       ]
+    },
+    {
+      "id": "forensics",
+      "responsibility": "拒开卷离线只读取证、断点前连续采信、末笔修订与回查坐标、卷文件摘要",
+      "source": [
+        "gravelwake/forensics.py",
+        "gravelwake/forensic.py",
+        "examples/forensic_compare.py",
+        "tests/test_forensics.py"
+      ]
     }
   ],
   "workflows": [
@@ -281,6 +291,29 @@
       "success": "两次都拒绝已引用的无效段",
       "failure": "裁掉段尾后擅自服务部分状态",
       "verification": "python3 examples/walkthrough.py short-run"
+    },
+    {
+      "id": "forensic-compare",
+      "name": "短段拒开后的双断点离线取证对照",
+      "entry": "python3 examples/forensic_compare.py",
+      "module_ids": [
+        "forensics",
+        "mount",
+        "wal",
+        "runs",
+        "catalog",
+        "rehearsal"
+      ],
+      "steps": [
+        "用真实提交与落盘构造同一水位起点并复制两份离线样本",
+        "各自截短同一个已发布段并保留逐字节相同的约 2 MiB 已验证日志",
+        "样本 A 追加未写完尾帧，样本 B 跳过一个序号放入完整帧",
+        "用 200 个键对照两份结论、构造预言与可回查修订",
+        "取证前后核对卷文件 SHA-256 摘要并测量查询耗时"
+      ],
+      "success": "两份样本结论完全一致且符合预言，拒开保持 run-invalid，摘要不变，2 MiB 日志查询不超过 2 秒",
+      "failure": "采信断点后记录、末笔胜负错误、断点键给出确定值或取证改动卷文件",
+      "verification": "python3 examples/forensic_compare.py"
     }
   ],
   "complexity": {
