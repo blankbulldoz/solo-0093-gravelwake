@@ -93,12 +93,12 @@ class Volume:
             self._check()
             self._views.release(token)
 
-    def scan(self, lower=None, upper=None, after=None, limit=40, view=None):
-        query_params(lower, upper, after, limit, view)
+    def scan(self, lower=None, upper=None, after=None, limit=40, view=None, budget=None):
+        query_params(lower, upper, after, limit, view, budget)
         with self._gate:
             self._check()
             image = self._views.get(view) if view is not None else self._image()
-        return page(image, lower, upper, after, limit)
+        return page(image, lower, upper, after, limit, budget)
 
     def status(self):
         with self._gate:

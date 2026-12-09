@@ -34,12 +34,19 @@ export function bindReader() {
       table('scan-rows', result.rows.map(row => [row.key, row.value, row.sequence]), 3, '该区间暂无可见记录');
       cursor = result.next_after;
       next.disabled = !view || !cursor;
-      info('scan-summary', `序号 ${result.sequence} · ${result.rows.length} 条${cursor && !view ? ' · 固定视图后可续页' : ''}`);
+      const budget = params.get('budget');
+      const note = budget ? ` · 预算 ${budget} B` : '';
+      info('scan-summary', `序号 ${result.sequence} · ${result.rows.length} 条${note}${cursor && !view ? ' · 固定视图后可续页' : ''}`);
     } catch (error) {
       if (ticket !== revision) return;
       if (error.status === 410) {
         view = null;
         renderView();
+      }
+      if (error.code === 'budget-exceeded') {
+        const at = error.after ? `边界 ${error.after}` : `键 ${error.key}`;
+        info('scan-message', `${error.message}：${at} 需 ${error.required_bytes} B，请提高预算后从同一位置重试`, true);
+        return;
       }
       info('scan-message', error.message, true);
     }

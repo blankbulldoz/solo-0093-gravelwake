@@ -26,7 +26,7 @@ h2 { font-size: clamp(27px, 4vw, 38px); line-height: 1.2; }
 .panel { background: var(--white); border: 1px solid var(--border); padding: 17px; border-radius: 7px; min-width: 0; }
 .panel-title { align-items: flex-start; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
 .panel-title p, .schema-note, .detail, .panel-foot { color: var(--muted); font-size: 12px; }
-.scan-form { display: grid; grid-template-columns: 1fr 1fr 72px auto; align-items: end; gap: 8px; }
+.scan-form { display: grid; grid-template-columns: 1fr 1fr 72px 96px auto; align-items: end; gap: 8px; }
 .table-wrap { overflow: auto; margin-top: 12px; }
 table { width: 100%; border-collapse: collapse; text-align: left; }
 th { font-weight: 600; background: #edf0e5; color: #495745; font-size: 12px; white-space: nowrap; }

@@ -20,6 +20,10 @@
       "command": "python3 examples/walkthrough.py stable-scan"
     },
     {
+      "workflow_id": "bounded-scan",
+      "command": "python3 examples/walkthrough.py bounded-scan"
+    },
+    {
       "workflow_id": "online-maintenance",
       "command": "python3 examples/walkthrough.py online-maintenance"
     },

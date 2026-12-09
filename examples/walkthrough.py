@@ -39,6 +39,17 @@ class Workbench:
         suffix = "?" + urlencode(params) if params else ""
         return self.call("/api/scan" + suffix)
 
+    def scan_body(self, **params):
+        """Return the raw response body size alongside the decoded page."""
+        request = Request(self.address + "/api/scan?" + urlencode(params))
+        try:
+            with urlopen(request, timeout=15) as result:
+                raw = result.read()
+        except HTTPError as err:
+            with err:
+                raise RuntimeError(f"扫描失败：[{err.code}] {err.read().decode()}") from err
+        return json.loads(raw), len(raw)
+
     def status(self):
         return self.call("/api/volume")
 
@@ -114,6 +125,66 @@ def stable_scan(app):
     return {"fixed": first["rows"] + rest["rows"], "latest": latest["rows"]}
 
 
+def bounded_scan(app):
+    """Page a pinned view under a byte budget while writes, deletes and
+    compaction happen between pages; the whole range must still match."""
+    rows = [{"key": f"band/b{index:03d}", "value": value}
+            for index, value in enumerate(
+                ['quote " inside', "line\nbreak", "中文：基岩与砾砂", "tab\there",
+                 "a" * 300, "长" * 200])]
+    for start in range(0, len(rows), 200):
+        app.commit(rows[start:start + 200])
+    pin = app.call("/api/views", {})["view"]
+    bounded = []
+    pages = 0
+    after = None
+    largest = 0
+    while True:
+        params = {"view": pin, "lower": "band/", "upper": "band0", "limit": 200, "budget": 2048}
+        if after is not None:
+            params["after"] = after
+        page, size = app.scan_body(**params)
+        largest = max(largest, size)
+        require(size <= 2048, f"响应体 {size} B 超出预算")
+        require(len(page["rows"]) <= 200, "行数上限未生效")
+        pages += 1
+        bounded.extend(page["rows"])
+        after = page["next_after"]
+        if after is None:
+            break
+    unpaged = app.scan(view=pin, lower="band/", upper="band0", limit=200)
+    require([row["key"] for row in bounded] == [row["key"] for row in unpaged["rows"]],
+            "预算翻页漏读或重复")
+    require(len(bounded) == len(rows), "预算翻页未覆盖全部记录")
+
+    # Keep the pin while updating, deleting and merging underneath it.
+    touched = [row["key"] for row in bounded[:3]]
+    app.commit([{"key": touched[0], "value": "替换"},
+                {"key": touched[1], "delete": True},
+                {"key": touched[2], "value": "另一版"}])
+    app.job("compact")
+    second = app.scan_body(view=pin, lower="band/", upper="band0", limit=200, budget=2048)
+    require([row["key"] for row in second[0]["rows"]] == [row["key"] for row in bounded],
+            "更新或归并改变了固定视图")
+    require(second[0]["rows"] == bounded, "固定视图内容在翻页后被改写")
+
+    # A single record that cannot fit reports its position for a retry.
+    app.commit([{"key": "wide/one", "value": "很" * 500}])
+    wide = app.call("/api/views", {})["view"]
+    try:
+        app.scan_body(view=wide, lower="wide/", upper="wide0", limit=200, budget=64)
+    except RuntimeError as error:
+        require("budget-exceeded" in str(error) and "wide/one" in str(error),
+                "超预算的单条记录没有可识别结果")
+    retried, size = app.scan_body(view=wide, lower="wide/", upper="wide0", limit=200, budget=6000)
+    require(retried["rows"][0]["key"] == "wide/one" and size <= 6000, "提高预算后未能从同一位置重试")
+    plain = app.scan(view=pin, lower="band/", upper="band0", limit=200)
+    require(plain["rows"][:len(bounded)] == bounded, "未指定预算的调用受到预算翻页影响")
+    return {"pages": pages, "largest_page_bytes": largest, "rows": len(bounded),
+            "budget_error": "budget-exceeded", "retried": retried["rows"][0]["key"],
+            "unbudgeted_bytes": len(json.dumps(plain, ensure_ascii=False).encode("utf-8"))}
+
+
 def maintenance(app):
     sample = app.call("/api/sample")
     app.commit(sample["first"])
@@ -183,6 +254,7 @@ def release_view(app):
 
 
 FLOWS = {"atomic-commit": atomic_commit, "stable-scan": stable_scan,
+         "bounded-scan": bounded_scan,
          "online-maintenance": maintenance, "wal-rotate": rotate, "view-release": release_view}
 for sample_case in ("clean", "killed", "torn-tail", "reordered", "short-run"):
     FLOWS[sample_case] = lambda app, case=sample_case: recovery(app, (case,))

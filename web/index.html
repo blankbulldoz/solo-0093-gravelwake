@@ -28,6 +28,7 @@
           <label>起始键（含）<input name="lower" placeholder="ridge/" aria-label="起始键（含）"></label>
           <label>结束键（不含）<input name="upper" placeholder="shoal/z" aria-label="结束键（不含）"></label>
           <label class="limit">页条数<input type="number" name="limit" min="1" max="200" value="25" required></label>
+          <label class="limit">字节预算<input type="number" name="budget" min="1" placeholder="不限" aria-label="每页响应字节预算"></label>
           <button type="submit" class="button primary">读取</button>
         </form>
         <p class="feedback" id="scan-message" role="status"></p>

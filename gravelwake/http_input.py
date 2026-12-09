@@ -29,13 +29,14 @@ def body(handler, expected):
 
 def scan_query(query):
     try:
-        raw = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=5)
-        allowed = {"lower", "upper", "after", "limit", "view"}
+        raw = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=6)
+        allowed = {"lower", "upper", "after", "limit", "view", "budget"}
         if set(raw) - allowed or any(len(items) != 1 for items in raw.values()):
             raise ValueError("读取参数")
         params = {name: items[0] for name, items in raw.items()}
-        if "limit" in params:
-            params["limit"] = int(params["limit"])
+        for name in ("limit", "budget"):
+            if name in params:
+                params[name] = int(params[name])
         return params
     except ValueError as exc:
         raise RequestError("读取参数无效") from exc

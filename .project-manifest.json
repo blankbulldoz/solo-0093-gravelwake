@@ -131,6 +131,25 @@
       "verification": "python3 examples/walkthrough.py stable-scan"
     },
     {
+      "id": "bounded-scan",
+      "name": "固定视图字节预算翻页",
+      "entry": "GET /api/scan",
+      "module_ids": [
+        "http",
+        "view",
+        "commit",
+        "runs",
+        "merge"
+      ],
+      "steps": [
+        "固定视图并计量每页响应体",
+        "按行数与字节预算续页，边界记录留给下一页"
+      ],
+      "success": "2,048 字节内页页不超预算且合并后与旧视图逐行一致",
+      "failure": "预算外响应或边界记录丢失、重复",
+      "verification": "python3 examples/walkthrough.py bounded-scan"
+    },
+    {
       "id": "online-maintenance",
       "name": "在线归并",
       "entry": "POST /api/maintenance",
