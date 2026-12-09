@@ -54,13 +54,22 @@
     <section class="panel section" id="rehearsal">
       <div class="panel-title"><div><h3>隔离恢复演练</h3><p>在独立临时卷运行，核对确认号与连续两次重开。</p></div></div>
       <form id="rehearsal-form" class="actions">
-        <label>场景<select name="case"><option value="clean">正常退出</option><option value="killed">强制终止</option><option value="torn-tail">WAL 尾帧截断</option><option value="reordered">完整 WAL 帧乱序</option><option value="short-run">已发布段缺尾</option></select></label>
+        <label>场景<select name="case"><option value="clean">正常退出</option><option value="killed">强制终止</option><option value="torn-tail">WAL 尾帧截断</option><option value="reordered">完整 WAL 帧乱序</option><option value="short-run">已发布段缺尾</option><option value="receipt-matrix">三路径回执对照（R007）</option></select></label>
         <button class="button primary" type="submit">运行演练</button>
       </form>
       <p class="feedback" id="rehearsal-state" role="status"></p>
       <div id="rehearsal-result" hidden>
-        <div class="table-wrap"><table><thead><tr><th>观察点</th><th>结论</th><th>可见序号</th><th>耗时</th></tr></thead><tbody id="rehearsal-rows"></tbody></table></div>
-        <details><summary>查看完整观测</summary><pre id="rehearsal-json"></pre></details>
+        <div class="table-wrap" id="rehearsal-generic"><table><thead><tr><th>观察点</th><th>结论</th><th>可见序号</th><th>耗时</th></tr></thead><tbody id="rehearsal-rows"></tbody></table></div>
+        <div id="matrix-result" hidden>
+          <p class="detail" id="matrix-headline"></p>
+          <div class="table-wrap"><table><thead><tr><th>对照路径</th><th>中断点</th><th>目标回执</th><th>完整持久</th><th>首次重开目标键值</th><th>逐批裁定与证据</th></tr></thead><tbody id="matrix-path-rows"></tbody></table></div>
+          <div class="table-wrap"><table><thead><tr><th>键</th><th>路径甲·首次重开</th><th>路径乙·首次重开</th><th>路径丙·首次重开</th><th>第二次重开（三路径一致）</th></tr></thead><tbody id="matrix-key-rows"></tbody></table></div>
+          <div class="table-wrap"><table><thead><tr><th>路径</th><th>进程外编号</th><th>角色</th><th>卷内序号</th><th>回执</th><th>裁定</th></tr></thead><tbody id="matrix-number-rows"></tbody></table></div>
+          <p class="detail" id="matrix-ablation"></p>
+          <div class="table-wrap"><table><thead><tr><th>自检项</th><th>结果</th><th>证据摘要</th></tr></thead><tbody id="matrix-check-rows"></tbody></table></div>
+          <details><summary>查看完整观测 JSON</summary><pre id="matrix-json"></pre></details>
+        </div>
+        <details id="rehearsal-json-details"><summary>查看完整观测</summary><pre id="rehearsal-json"></pre></details>
       </div>
     </section>
   </main>

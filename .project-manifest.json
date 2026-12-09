@@ -81,6 +81,8 @@
       "source": [
         "gravelwake/rehearsal.py",
         "gravelwake/rehearsal_worker.py",
+        "gravelwake/matrix.py",
+        "gravelwake/matrix_worker.py",
         "gravelwake/sample_damage.py"
       ]
     },
@@ -281,6 +283,28 @@
       "success": "两次都拒绝已引用的无效段",
       "failure": "裁掉段尾后擅自服务部分状态",
       "verification": "python3 examples/walkthrough.py short-run"
+    },
+    {
+      "id": "receipt-matrix",
+      "name": "三路径回执对照恢复",
+      "entry": "POST /api/rehearsal {\"case\":\"receipt-matrix\"}",
+      "module_ids": [
+        "rehearsal",
+        "mount",
+        "wal",
+        "commit",
+        "http",
+        "browser"
+      ],
+      "steps": [
+        "相同初始数据在已收回执、完整持久未达回执、无完整记录三个点实际终止子进程",
+        "目标批用进程外编号且同批更新两键删除一键",
+        "第一次重开先记录，再提交覆盖目标键的覆盖批，第二次重开核对三路径键值一致",
+        "双编号区分并抽除一份关联证据验证证据不足"
+      ],
+      "success": "三条路径逐批裁定正确且第二次重开键值一致，抽除证据后目标批显示证据不足，工作卷在待中断阶段仍有确认写",
+      "failure": "把未到回执等同于未生效，或序号与进程外编号混用，或证据缺失时仍强行关联",
+      "verification": "python3 examples/walkthrough.py receipt-matrix"
     }
   ],
   "complexity": {

@@ -62,7 +62,8 @@ class WorkbenchServer(ThreadingHTTPServer):
         connection.settimeout(20)
         return connection, address
 
-    def process_request(self, request, address):
+    def process_request_thread(self, request, address):
+        # 槽位在处理线程内获取与释放，避免跨线程在启动/中断边界重复释放信号量。
         if not self._slots.acquire(blocking=False):
             data = encode({"message": "并发请求已满"})
             try:
@@ -74,15 +75,11 @@ class WorkbenchServer(ThreadingHTTPServer):
             except OSError:
                 pass
             finally:
-                self.shutdown_request(request)
+                try:
+                    self.shutdown_request(request)
+                except OSError:
+                    pass
             return
-        try:
-            super().process_request(request, address)
-        except BaseException:
-            self._slots.release()
-            raise
-
-    def process_request_thread(self, request, address):
         try:
             super().process_request_thread(request, address)
         finally:

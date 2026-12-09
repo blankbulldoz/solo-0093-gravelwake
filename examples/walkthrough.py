@@ -13,17 +13,20 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from gravelwake.matrix import verify_report  # noqa: E402
 
 
 class Workbench:
     def __init__(self, address):
         self.address = address
 
-    def call(self, endpoint, data=None, *, expected=200, method=None):
+    def call(self, endpoint, data=None, *, expected=200, method=None, timeout=15):
         body = json.dumps(data).encode() if data is not None else None
         request = Request(self.address + endpoint, body, {"Content-Type": "application/json"}, method=method)
         try:
-            with urlopen(request, timeout=15) as result:
+            with urlopen(request, timeout=timeout) as result:
                 status, payload = result.status, result.read()
         except HTTPError as err:
             with err:
@@ -158,6 +161,39 @@ def recovery(app, cases):
     return results
 
 
+def receipt_matrix(app):
+    """R007：三条相同初始数据对照，在三个回执/持久化窗口实际终止子进程。"""
+    report = app.call("/api/rehearsal", {"case": "receipt-matrix"}, timeout=30)
+    failures = verify_report(report)
+    require(not failures, "三路径回执对照未通过：" + "；".join(failures))
+    status = app.status()
+    work_seq = report["working_volume"]["receipt"]["sequence"]
+    require(status["head"] >= work_seq, "演练待中断阶段工作卷的确认写未出现在工作卷状态")
+    require(report["timing"]["elapsed_ms"] <= 10000, "整组演练超过 10 秒")
+    require(report["batch_budget"]["written"] <= 12, "短写批次超过 12 批预算")
+    verdicts = {item["path"]: item["verdict"] for item in report["summary"]}
+    require(verdicts == {
+        "acked": "target-receipted-effective",
+        "durable-unacked": "target-unacked-effective",
+        "partial-record": "target-not-persisted",
+    }, f"三条路径目标批裁定不符合预期：{verdicts}")
+    require(report["ablation"]["target"]["verdict"] == "insufficient-evidence",
+            "抽除关联证据后受影响批次未显示证据不足")
+    return {
+        "elapsed_ms": report["timing"]["elapsed_ms"],
+        "batches_written": report["batch_budget"]["written"],
+        "budget_limit": report["batch_budget"]["limit"],
+        "working_volume_ack": report["working_volume"]["receipt"],
+        "verdicts": verdicts,
+        "convergence": report["convergence"]["second_open_values"],
+        "numbering": report["numbering"]["rows"],
+        "ablation": {"removed": report["ablation"]["removed_evidence"],
+                     "target": report["ablation"]["target"]["verdict"],
+                     "passed": report["ablation"]["passed"]},
+        "checks": [{"id": c["id"], "ok": c["ok"]} for c in report["checks"]],
+    }
+
+
 def rotate(app):
     first = app.commit(app.call("/api/sample")["first"])
     before = app.status()
@@ -183,7 +219,8 @@ def release_view(app):
 
 
 FLOWS = {"atomic-commit": atomic_commit, "stable-scan": stable_scan,
-         "online-maintenance": maintenance, "wal-rotate": rotate, "view-release": release_view}
+         "online-maintenance": maintenance, "wal-rotate": rotate,
+         "view-release": release_view, "receipt-matrix": receipt_matrix}
 for sample_case in ("clean", "killed", "torn-tail", "reordered", "short-run"):
     FLOWS[sample_case] = lambda app, case=sample_case: recovery(app, (case,))
 

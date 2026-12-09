@@ -9,9 +9,10 @@ from time import monotonic
 
 from .encoding import decode
 from .errors import RequestError
+from .matrix import MATRIX_CASE, run_matrix
 from .sample_damage import apply
 
-CASES = ("clean", "killed", "torn-tail", "reordered", "short-run")
+CASES = ("clean", "killed", "torn-tail", "reordered", "short-run", MATRIX_CASE)
 _ADMISSION = BoundedSemaphore(1)
 _PROJECT = Path(__file__).resolve().parent.parent
 
@@ -54,12 +55,16 @@ def _inspect(root):
     return {**decode(result.stdout), "elapsed_ms": round((monotonic() - start) * 1000, 2)}
 
 
-def rehearse(case):
+def rehearse(case, working_volume=None):
     if case not in CASES:
         raise RequestError("演练类型无效")
     if not _ADMISSION.acquire(blocking=False):
         raise RequestError("已有一个隔离演练运行中", 429)
     try:
+        if case == MATRIX_CASE:
+            # 三路径回执对照：working_volume 是工作台自身的正常工作卷，
+            # 演练在隔离子进程抵达待中断阶段时向它做一笔确认写。
+            return run_matrix(working_volume=working_volume)
         with TemporaryDirectory(prefix="gw-rehearsal-") as directory:
             root = Path(directory)
             before, exit_code = _prepare(root, case != "clean")

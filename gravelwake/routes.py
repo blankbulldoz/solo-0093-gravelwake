@@ -31,7 +31,7 @@ def handle_route(handler):
         if path == "/api/maintenance":
             return volume.start(body(handler, ("kind",))["kind"])
         if path == "/api/rehearsal":
-            return rehearse(body(handler, ("case",))["case"])
+            return rehearse(body(handler, ("case",))["case"], volume)
     prefix = "/api/views/"
     if method == "DELETE" and path.startswith(prefix) and len(path) == len(prefix) + 32:
         volume.release(path[len(prefix):])
