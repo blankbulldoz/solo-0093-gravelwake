@@ -11,7 +11,7 @@
 <body>
   <header class="masthead">
     <div class="identity"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><div><h1>砾汛</h1><p>存储工作台</p></div></div>
-    <nav aria-label="工作区"><a href="#reader">读写</a><a href="#storage">落盘与归并</a><a href="#rehearsal">恢复演练</a></nav>
+    <nav aria-label="工作区"><a href="#reader">读写</a><a href="#diff">视图差异</a><a href="#storage">落盘与归并</a><a href="#rehearsal">恢复演练</a></nav>
     <span id="link-state" class="connection" role="status">连接中</span>
   </header>
   <main>
@@ -46,6 +46,45 @@
         <p class="feedback" id="commit-state" role="status"></p>
       </section>
     </div>
+    <section class="panel section" id="diff">
+      <div class="panel-title">
+        <div>
+          <h3>两视图差异核对</h3>
+          <p>选择交接留下的两个固定视图，按 ASCII 键序逐页核对新增、删除与修订；同一键改回原值但修订不同，也会作为修订列出。</p>
+        </div>
+        <div class="actions">
+          <button type="button" class="button secondary" id="diff-pin-left">固定当前为左侧</button>
+          <button type="button" class="button secondary" id="diff-pin-right">固定当前为右侧</button>
+          <button type="button" class="button secondary" id="diff-refresh-views">刷新视图列表</button>
+          <button type="button" class="button secondary" id="diff-swap" disabled>⇄ 调换两侧</button>
+        </div>
+      </div>
+      <form id="diff-form" class="diff-form" autocomplete="off">
+        <label>左侧视图（基准）
+          <select name="left" id="diff-left"><option value="">选择左侧固定视图</option></select>
+        </label>
+        <label>右侧视图（对照）
+          <select name="right" id="diff-right"><option value="">选择右侧固定视图</option></select>
+        </label>
+        <label class="diff-limit">页条数<input type="number" id="diff-limit" min="1" max="200" value="25" required></label>
+        <button type="submit" class="button primary">开始逐页核对</button>
+      </form>
+      <p class="feedback" id="diff-message" role="status"></p>
+      <p class="diff-summary-bar" id="diff-summary">从上方两个固定视图开始核对</p>
+      <div class="table-wrap diff-table-wrap">
+        <table class="diff-table">
+          <thead><tr><th>键</th><th>变化</th><th>左侧 · 当时的值与修订</th><th>右侧 · 当时的值与修订</th></tr></thead>
+          <tbody id="diff-rows"><tr><td colspan="4" class="empty">尚未开始差异核对</td></tr></tbody>
+        </table>
+      </div>
+      <div class="panel-foot">
+        <span id="diff-page-info">—</span>
+        <span class="diff-pager">
+          <button id="diff-restart" class="button secondary" type="button" disabled>回到开头</button>
+          <button id="diff-next" class="button primary" type="button" disabled>下一页</button>
+        </span>
+      </div>
+    </section>
     <section class="panel section" id="storage">
       <div class="panel-title"><div><h3>落盘与归并</h3><p id="job-state" role="status">暂无维护作业</p></div><div class="actions"><button id="flush" type="button" class="button secondary">内存层落盘</button><button id="compact" type="button" class="button primary">归并不可变段</button></div></div>
       <div class="table-wrap"><table><thead><tr><th>段文件</th><th>键范围</th><th>记录</th><th>墓碑</th><th>字节</th></tr></thead><tbody id="run-rows"></tbody></table></div>

@@ -1,5 +1,6 @@
 import {request} from './api.js';
 import {byId, info} from './display.js';
+import {bindDiff, renderDiffViews} from './diff.js';
 import {bindMaintenance, renderVolume} from './maintenance.js';
 import {bindReader} from './reader.js';
 import {bindRehearsal} from './rehearsal.js';
@@ -9,7 +10,10 @@ async function refresh() {
   const ticket = ++statusRevision;
   try {
     const data = await request('/api/volume');
-    if (ticket === statusRevision) renderVolume(data);
+    if (ticket === statusRevision) {
+      renderVolume(data);
+      renderDiffViews(data);
+    }
   } catch (error) {
     if (ticket === statusRevision) {
       info('link-state', error.message, true);
@@ -21,6 +25,7 @@ async function refresh() {
 const readLatest = bindReader();
 bindMaintenance(refresh);
 bindRehearsal();
+bindDiff();
 byId('refresh').addEventListener('click', () => { void refresh(); void readLatest(); });
 setInterval(refresh, 1800);
 void refresh();

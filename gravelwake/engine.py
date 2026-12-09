@@ -4,6 +4,7 @@ from threading import RLock
 from . import wal
 from .batch import build_records, parse_batch
 from .compaction import combine
+from .diff import (DiffSessions, count_diff, diff_page, validate_diff_params)
 from .errors import RequestError, VolumeError
 from .image import Image
 from .jobs import Jobs
@@ -28,6 +29,7 @@ class Volume:
         self._gate = RLock()
         self._jobs = Jobs()
         self._views = Views()
+        self._diffs = DiffSessions()
         self._poisoned = False
         self._closing = False
         self._catalog = mounted.catalog
@@ -99,6 +101,76 @@ class Volume:
             self._check()
             image = self._views.get(view) if view is not None else self._image()
         return page(image, lower, upper, after, limit)
+
+    def _view_image(self, token, side):
+        try:
+            return self._views.get(token)
+        except RequestError as exc:
+            label = "左侧（第一个指定视图）" if side == "left" else "右侧（第二个指定视图）"
+            raise RequestError(
+                f"{label}已释放、到期或随进程重启失效，无法从原位置继续这对读点的差异核对",
+                410, side=side, side_label=("左侧" if side == "left" else "右侧"),
+                view=token) from exc
+
+    def diff(self, left=None, right=None, lower=None, upper=None,
+             after=None, limit=40):
+        validate_diff_params(left, right, lower, upper, after, limit)
+        with self._gate:
+            self._check()
+            left_image = self._view_image(left, "left")
+            right_image = self._view_image(right, "right")
+        # 两个图像都是不可变快照；归并连接在锁外流式进行，不阻塞提交。
+        return diff_page(left_image, right_image, left, right,
+                         lower, upper, after, limit)
+
+    def diff_payload(self, payload):
+        aliases = {"a": "left", "l": "left", "view_left": "left", "left_view": "left",
+                   "b": "right", "r": "right", "view_right": "right", "right_view": "right"}
+        allowed = {"left", "right", "lower", "upper", "after", "limit", *aliases}
+        if not isinstance(payload, dict) or set(payload) - allowed:
+            raise RequestError("差异请求含未知字段或格式无效")
+        params = dict(payload)
+        for alias, canonical in aliases.items():
+            if alias in params and canonical not in params:
+                params[canonical] = params[alias]
+        return self.diff(params.get("left"), params.get("right"),
+                         lower=params.get("lower"), upper=params.get("upper"),
+                         after=params.get("after"), limit=params.get("limit", 40))
+
+    def diff_session_create(self, left, right):
+        validate_diff_params(left, right, None, None, None, 40)
+        with self._gate:
+            self._check()
+            left_image = self._view_image(left, "left")
+            right_image = self._view_image(right, "right")
+            session = self._diffs.create(left, right)
+            counts = count_diff(left_image, right_image)
+        return {"diff": session.sid, "id": session.sid, "session": session.sid,
+                "left": left, "right": right,
+                "left_sequence": left_image.sequence,
+                "right_sequence": right_image.sequence,
+                "left_generation": left_image.generation,
+                "right_generation": right_image.generation,
+                "counts": counts, "total": counts}
+
+    def diff_session_page(self, sid, lower=None, upper=None, after=None, limit=40):
+        with self._gate:
+            self._check()
+            session = self._diffs.get(sid)
+            left, right = session.left, session.right
+            validate_diff_params(left, right, lower, upper, after, limit)
+            left_image = self._view_image(left, "left")
+            right_image = self._view_image(right, "right")
+        result = diff_page(left_image, right_image, left, right,
+                           lower, upper, after, limit)
+        result["session"] = sid
+        return result
+
+    def diff_session_delete(self, sid):
+        with self._gate:
+            self._check()
+            self._diffs.delete(sid)
+        return {"released": True, "diff": sid}
 
     def status(self):
         with self._gate:

@@ -182,8 +182,90 @@ def release_view(app):
     return {"rejection": rejected, "replacement": replacement, "capacity": 16}
 
 
+def diff_review(app):
+    app.commit([{"key": "handover/a1", "value": "原值甲"},
+                {"key": "handover/a2", "value": "原值乙"},
+                {"key": "handover/a3", "value": "未动丙"}])
+    left = app.call("/api/views", {})["view"]
+    app.commit([{"key": "handover/a1", "value": "改写甲"}])
+    app.commit([{"key": "handover/a1", "value": "原值甲"}])  # 同值写回，序号前进
+    app.commit([{"key": "handover/a2", "delete": True}])
+    app.commit([{"key": "handover/a4", "value": "新增丁"}])
+    right = app.call("/api/views", {})["view"]
+
+    def collect(l, r, limit=2):
+        rows, after = [], None
+        while True:
+            query = {"left": l, "right": r, "limit": limit}
+            if after:
+                query["after"] = after
+            page = app.call("/api/diff?" + urlencode(query))
+            rows.extend(page["rows"])
+            after = page["next_after"]
+            if not after:
+                return rows, page["counts"]
+
+    rows, counts = collect(left, right)
+    by_key = {row["key"]: row for row in rows}
+    require(counts == {"added": 1, "deleted": 1, "revised": 1, "all": 3},
+            f"差异分类计数错误：{counts}")
+    require(set(by_key) == {"handover/a1", "handover/a2", "handover/a4"},
+            "差异键集合错误")
+    rewritten = by_key["handover/a1"]
+    require(rewritten["kind"] == "revised"
+            and rewritten["left"]["value"] == rewritten["right"]["value"] == "原值甲"
+            and rewritten["left"]["sequence"] != rewritten["right"]["sequence"],
+            "同值写回必须按修订列出并带出两侧修订")
+    require(by_key["handover/a2"]["kind"] == "deleted"
+            and by_key["handover/a2"]["right"] is None
+            and by_key["handover/a4"]["kind"] == "added"
+            and by_key["handover/a4"]["left"] is None,
+            "新增/删除方向与两侧记录错误")
+
+    swapped, swapped_counts = collect(right, left)
+    swapped_map = {row["key"]: row for row in swapped}
+    require(swapped_map["handover/a2"]["kind"] == "added"
+            and swapped_map["handover/a4"]["kind"] == "deleted"
+            and swapped_map["handover/a1"]["kind"] == "revised"
+            and swapped_map["handover/a1"]["left"]["sequence"]
+            == by_key["handover/a1"]["right"]["sequence"],
+            "调换两侧后新增删除应互换、修订两侧互换")
+
+    first = app.call(f"/api/diff?left={left}&right={right}&limit=1")
+    cursor = first["next_after"]
+    app.commit([{"key": "handover/a3", "value": "归并前更新"}])
+    app.job("compact")
+    rest = []
+    after = cursor
+    while after:
+        page = app.call("/api/diff?" + urlencode(
+            {"left": left, "right": right, "limit": 1, "after": after}))
+        rest.extend(page["rows"])
+        after = page["next_after"]
+    continued = first["rows"] + rest
+    require({row["key"] for row in continued} == set(by_key),
+            "提交与归并后续页仍须属于原来的一对读点")
+
+    dead_left = app.call("/api/views", {})["view"]
+    alive_right = app.call("/api/views", {})["view"]
+    app.call(f"/api/views/{dead_left}", method="DELETE")
+    error = app.call(f"/api/diff?left={dead_left}&right={alive_right}", expected=410)
+    require(error.get("side") == "left" and "左" in error.get("message", ""),
+            f"左侧视图失效须明确标明：{error}")
+
+    session = app.call("/api/diffs", {"left": left, "right": right})
+    sid = session["diff"]
+    session_page = app.call(f"/api/diffs/{sid}?limit=2")
+    require(len(session_page["rows"]) == 2 and session_page["counts"]["all"] == 3,
+            "差异会话分页结果错误")
+    app.call(f"/api/diffs/{sid}", method="DELETE")
+    app.call(f"/api/diffs/{sid}", expected=404)
+    return {"rows": rows, "counts": counts, "swapped": swapped, "session": sid}
+
+
 FLOWS = {"atomic-commit": atomic_commit, "stable-scan": stable_scan,
-         "online-maintenance": maintenance, "wal-rotate": rotate, "view-release": release_view}
+         "online-maintenance": maintenance, "wal-rotate": rotate,
+         "view-release": release_view, "diff-review": diff_review}
 for sample_case in ("clean", "killed", "torn-tail", "reordered", "short-run"):
     FLOWS[sample_case] = lambda app, case=sample_case: recovery(app, (case,))
 

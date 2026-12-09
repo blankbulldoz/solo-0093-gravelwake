@@ -14,6 +14,8 @@ export async function request(path, method = 'GET', body) {
   if (!response.ok || data === null) {
     const error = new Error(data?.message ?? `服务响应 ${response.status}`);
     error.status = response.status;
+    error.payload = data;
+    if (data && typeof data.side === 'string') error.side = data.side;
     throw error;
   }
   return data;

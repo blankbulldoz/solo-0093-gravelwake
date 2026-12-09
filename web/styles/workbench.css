@@ -52,3 +52,28 @@ pre { max-height: 380px; overflow: auto; background: #edf0e5; padding: 12px; fon
   .scan-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .panel-title { flex-wrap: wrap; }
 }
+
+/* 两视图差异核对 */
+.diff-form { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(220px, 1fr) 92px auto; align-items: end; gap: 8px; }
+.diff-form label { min-width: 0; }
+.diff-form select { width: 100%; }
+.diff-summary-bar { margin-top: 12px; padding: 8px 11px; background: #e8ebdd; border: 1px solid var(--border); border-radius: 5px; color: #495745; font-size: 12.5px; }
+.diff-table-wrap { max-height: 62vh; }
+.diff-table thead th { position: sticky; top: 0; z-index: 1; box-shadow: inset 0 -1px 0 var(--border); }
+.diff-table .diff-key { font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
+.diff-kind-cell { white-space: nowrap; }
+.diff-badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: .05em; border: 1px solid transparent; }
+.diff-badge-added { background: #e3efd2; color: #33501f; border-color: #c4d8a4; }
+.diff-badge-deleted { background: #f6ddd4; color: #8a2f1c; border-color: #e6bdae; }
+.diff-badge-revised { background: #f3e7c8; color: #7a5410; border-color: #e0cd97; }
+.diff-row-added > td { background: #f7faf1; }
+.diff-row-deleted > td { background: #fdf3ef; }
+.diff-row-revised > td { background: #fbf7ec; }
+.diff-side { min-width: 230px; }
+.diff-revision { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+.diff-value { margin: 0; max-height: 132px; overflow: auto; padding: 8px 9px; background: #f5f6ef; border: 1px solid var(--border); border-radius: 4px; font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-all; }
+.diff-absent { display: inline-block; color: #9a321f; font-size: 12px; padding: 4px 0; }
+.diff-pager { display: inline-flex; gap: 8px; align-items: center; }
+#diff-message.error { font-weight: 600; }
+@media (max-width: 900px) { .diff-form { grid-template-columns: 1fr 1fr; } .diff-form .diff-limit { grid-column: auto; } .diff-form button { grid-column: 1 / -1; } }
+@media (max-width: 540px) { .diff-form { grid-template-columns: 1fr; } .diff-side { min-width: 0; } .diff-pager { width: 100%; justify-content: space-between; } }
