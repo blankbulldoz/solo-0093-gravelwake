@@ -4,8 +4,14 @@ from . import wal
 from .catalog import Catalog
 from .disk import sync_directory
 from .errors import VolumeError
-from .layout import CATALOG, owned
-from .runfile import open_run
+from .inspection import REFUSED, inspect, load_handoff, require_same_basis
+from .layout import owned
+
+
+@dataclass(frozen=True, slots=True)
+class Applied:
+    truncated_bytes: int
+    reclaimed: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,23 +39,43 @@ def reclaim(root, catalog):
     return deleted
 
 
+def apply_finding(root, document):
+    """依据已交接的检查结果执行清理；先复查，依据失效则原样保全卷。"""
+    handoff = load_handoff(document)
+    finding = inspect(root, shared_lock=False)
+    require_same_basis(handoff, finding)
+    truncated = 0
+    replay = finding.replay
+    if replay.tail_bytes:
+        wal.truncate(root / finding.catalog.log, replay.valid_bytes)
+        truncated = replay.tail_bytes
+    deleted = reclaim(root, finding.catalog)
+    return Applied(truncated, deleted), finding
+
+
+def _bootstrap(root):
+    # A new mount requires an empty volume. Interrupted first publication can
+    # retain an empty WAL or staging file, but never an acknowledged batch.
+    for path in root.iterdir():
+        if path.name == "writer.lock" or path.name.startswith(".gw-stage-"):
+            continue
+        if not (path.name.startswith("log-") and owned(path.name) and path.stat().st_size == 0):
+            raise VolumeError("catalog-missing", "卷非空且缺少清单")
+    catalog = Catalog.initial()
+    wal.create(root / catalog.log)
+    catalog.store(root)
+
+
 def mount(root):
     try:
-        catalog = Catalog.load(root)
+        Catalog.load(root)
     except FileNotFoundError:
-        # A new mount requires an empty volume. Interrupted first publication can
-        # retain an empty WAL or staging file, but never an acknowledged batch.
-        for path in root.iterdir():
-            if path.name == "writer.lock" or path.name.startswith(".gw-stage-"):
-                continue
-            if not (path.name.startswith("log-") and owned(path.name) and path.stat().st_size == 0):
-                raise VolumeError("catalog-missing", "卷非空且缺少清单")
-        catalog = Catalog.initial()
-        wal.create(root / catalog.log)
-        catalog.store(root)
-    runs = tuple(open_run(root, ref, catalog.covered) for ref in catalog.runs)
-    replay = wal.replay(root / catalog.log, catalog.covered)
+        _bootstrap(root)
+    finding = inspect(root, shared_lock=False)
+    if finding.state == REFUSED:
+        raise finding.error
+    replay = finding.replay
     if replay.tail_bytes:
-        wal.truncate(root / catalog.log, replay.valid_bytes)
-    deleted = reclaim(root, catalog)
-    return Mounted(catalog, runs, replay, deleted)
+        wal.truncate(root / finding.catalog.log, replay.valid_bytes)
+    deleted = reclaim(root, finding.catalog)
+    return Mounted(finding.catalog, finding.runs, replay, deleted)

@@ -50,6 +50,10 @@
     {
       "workflow_id": "short-run",
       "command": "python3 examples/walkthrough.py short-run"
+    },
+    {
+      "workflow_id": "handoff-inspect-apply",
+      "command": "python3 -I verification/handoff_check.py"
     }
   ]
 }

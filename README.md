@@ -41,6 +41,29 @@ curl -s -H 'Content-Type: application/json' \
 curl -s 'http://127.0.0.1:8043/api/scan?lower=ridge/&upper=shoal/z'
 ```
 
+## 值班交接：先检查、后应用
+
+恢复把"只读检查"和"实际清理"拆成两个可以单独核对的入口。检查不会创建、截断或删除任何卷文件，适合先交给值班人核对，再决定是否清理；现有 `python3 -m gravelwake` 启动与恢复演练照常使用，内部按同样的检查→应用顺序挂载。
+
+```sh
+# 1. 只读检查：打印交接依据，可同时落盘一份给下一班
+python3 -m gravelwake inspect --data .gravelwake --handoff /tmp/handoff.json
+# 2. 值班人核对后，按交接依据应用（先复查再截断尾部、回收旧文件）
+python3 -m gravelwake apply --data .gravelwake --handoff /tmp/handoff.json
+# 经现有挂载入口打开一次并打印恢复报告（服务启动前的单机核对）
+python3 -m gravelwake open --data .gravelwake
+```
+
+检查报告固定包含：清单代次与落盘水位、WAL 可确认的待处理尾部（`head`、帧数、有效字节、尾帧字节、水位后未落盘记录）、可回收文件清单，以及卷内每个项目文件的名称、字节数和 sha256 摘要。检查退出码始终为 0，卷无法通过打开校验时 `state` 为 `refused` 并附错误代码，证据照常交付，是否处理由值班人决定。
+
+`apply` 在动盘前会重新检查并逐项比对交接依据：文件清单（名称、大小、摘要）、清单水位/WAL/段列表、可回收集合和 WAL 可重放边界。任一项漂移都返回退出码 2 和 `basis-stale`，不截断、不删除，替换后的日志与回收现场原样保留。卷当前处于拒绝态时同样按依据失效处理。
+
+端到端值班场景（只读零改动、尾帧卷启动清理幂等、乱序卷两次拒绝保全现场、同长度替换日志导致依据失效）由 `verification/handoff_check.py` 覆盖：
+
+```sh
+python3 -I verification/handoff_check.py
+```
+
 ## 运行示例
 
 ```sh
