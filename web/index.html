@@ -20,6 +20,7 @@
       <div><dt>已确认序号</dt><dd id="head">—</dd></div><div><dt>落盘水位</dt><dd id="covered">—</dd></div>
       <div><dt>清单代次</dt><dd id="generation">—</dd></div><div><dt>活跃层记录</dt><dd id="active-count">—</dd></div>
       <div><dt>当前 WAL</dt><dd id="wal-bytes">—</dd></div>
+      <div><dt>清理区间</dt><dd id="erase-count">—</dd></div>
     </dl>
     <div class="bench" id="reader">
       <section class="panel">
@@ -44,6 +45,14 @@
         <p class="schema-note"><code>value</code> 写入 · <code>delete: true</code> 删除 · <code>if_seq</code> 比对修订</p>
         <button id="commit" type="button" class="button primary">提交批次</button>
         <p class="feedback" id="commit-state" role="status"></p>
+        <hr>
+        <form id="erase-form" class="scan-form" autocomplete="off">
+          <label>清理起始键（含）<input name="lower" placeholder="ridge/k01" required aria-label="清理起始键（含）"></label>
+          <label>清理结束键（不含）<input name="upper" placeholder="ridge/k09" required aria-label="清理结束键（不含）"></label>
+          <button id="erase" type="submit" class="button primary">清理区间</button>
+        </form>
+        <p class="schema-note">一次清掉左闭右开区间内的可见键；确认后新写入的同名键仍可用，旧固定视图保留原图像。</p>
+        <p class="feedback" id="erase-state" role="status"></p>
       </section>
     </div>
     <section class="panel section" id="storage">

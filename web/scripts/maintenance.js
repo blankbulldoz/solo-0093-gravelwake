@@ -5,7 +5,8 @@ const names = {flush: '落盘', compact: '归并'};
 
 export function renderVolume(state) {
   const metrics = {head: state.head, covered: state.covered, generation: state.generation,
-    'active-count': state.active_count, 'wal-bytes': bytes(state.wal_bytes)};
+    'active-count': state.active_count, 'wal-bytes': bytes(state.wal_bytes),
+    'erase-count': state.erasures ?? 0};
   for (const [id, value] of Object.entries(metrics)) info(id, value);
   info('link-state', '卷已打开');
   table('run-rows', state.runs.map(run => [run.name, `${run.first} — ${run.last}`, run.count,

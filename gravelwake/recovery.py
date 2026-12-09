@@ -48,7 +48,7 @@ def mount(root):
         wal.create(root / catalog.log)
         catalog.store(root)
     runs = tuple(open_run(root, ref, catalog.covered) for ref in catalog.runs)
-    replay = wal.replay(root / catalog.log, catalog.covered)
+    replay = wal.replay(root / catalog.log, catalog.covered, catalog.erasures)
     if replay.tail_bytes:
         wal.truncate(root / catalog.log, replay.valid_bytes)
     deleted = reclaim(root, catalog)

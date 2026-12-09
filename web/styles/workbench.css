@@ -41,6 +41,9 @@ td:first-child { font-family: var(--mono); }
 .section { margin-top: 16px; }
 .detail, details { margin-top: 10px; }
 pre { max-height: 380px; overflow: auto; background: #edf0e5; padding: 12px; font-size: 12px; }
+.writer hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
+.writer #erase-form { grid-template-columns: 1fr 1fr auto; align-items: end; }
+.writer #erase-form .button { margin-bottom: 0; }
 @media (max-width: 820px) { .bench { grid-template-columns: 1fr; } .masthead { gap: 16px; } }
 @media (max-width: 540px) {
   main { width: calc(100% - 24px); margin-top: 20px; }

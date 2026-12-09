@@ -22,6 +22,7 @@ python3 -m gravelwake --data .gravelwake --port 8043
 | --- | --- | --- |
 | 查看卷 | `GET /api/volume` | 当前提交、清单代次、落盘水位、WAL 字节、段与维护状态、固定视图、本次打开报告 |
 | 提交批次 | `POST /api/commit`，`{"changes":[{"key":"ridge/k07","value":"基岩","if_seq":0}]}` | `sequence`、操作数、追加字节；冲突 409，整批未提交 |
+| 清理区间 | `POST /api/erase`，`{"lower":"ridge/k01","upper":"ridge/k09"}` | `sequence`、`removed`（实际清掉的可见键数）、追加字节；两端相等 400 且不改卷 |
 | 获取视图 | `POST /api/views`，`{}` | `view`、序号、代次、剩余有效时间；容量满为 429 |
 | 释放视图 | `DELETE /api/views/{view}` | 释放后使用原标识返回 410 |
 | 扫描 | `GET /api/scan`，可带 `lower`、`upper`、`limit`、`view`、`after` | `rows` 按键排序，`next_after` 用于相同区间和固定视图的续页 |
@@ -33,11 +34,16 @@ python3 -m gravelwake --data .gravelwake --port 8043
 
 扫描区间左闭右开，`after` 排除相等的键。`limit` 为 1–200，默认 40。多页读取先固定视图，并沿用其标识、起始键和结束键。单卷最多 16 个视图，默认 120 秒到期，进程重启后旧标识也会失效。
 
+区间清理同样左闭右开，右端点的键始终保留。清理与提交共用同一确认序号序列；序号不大于清理确认序号的区间内修订被隐藏，确认之后新写入的同名键仍然可读。清理作为一条只记两端边界的标记记录持久化，因此写满 2,000 个键的区间也只占一条很小的 WAL 帧；标记同时写入清单，固定视图跨落盘、归并和重启继续保留原图像。清理返回的 `removed` 是确认瞬间该区间内的可见键数。
+
 ```sh
 curl -s http://127.0.0.1:8043/api/volume
 curl -s -H 'Content-Type: application/json' \
   --data '{"changes":[{"key":"ridge/k07","value":"基岩","if_seq":0}]}' \
   http://127.0.0.1:8043/api/commit
+curl -s -H 'Content-Type: application/json' \
+  --data '{"lower":"ridge/k01","upper":"ridge/k09"}' \
+  http://127.0.0.1:8043/api/erase
 curl -s 'http://127.0.0.1:8043/api/scan?lower=ridge/&upper=shoal/z'
 ```
 
@@ -50,6 +56,9 @@ python3 examples/walkthrough.py stable-scan
 python3 examples/walkthrough.py online-maintenance
 python3 examples/walkthrough.py wal-rotate
 python3 examples/walkthrough.py view-release
+python3 examples/walkthrough.py range-erase
+python3 examples/walkthrough.py range-interleave
+python3 examples/walkthrough.py range-restart
 python3 examples/walkthrough.py clean
 python3 examples/walkthrough.py killed
 python3 examples/walkthrough.py torn-tail

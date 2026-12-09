@@ -25,6 +25,8 @@ def handle_route(handler):
     if method == "POST":
         if path == "/api/commit":
             return volume.commit(body(handler, ("changes",))["changes"])
+        if path == "/api/erase":
+            return volume.erase(body(handler, ("lower", "upper")))
         if path == "/api/views":
             body(handler, ())
             return volume.pin()

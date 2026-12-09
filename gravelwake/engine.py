@@ -4,6 +4,7 @@ from threading import RLock
 from . import wal
 from .batch import build_records, parse_batch
 from .compaction import combine
+from .erasure import Erasure, hidden, parse_erasure
 from .errors import RequestError, VolumeError
 from .image import Image
 from .jobs import Jobs
@@ -34,6 +35,7 @@ class Volume:
         self._runs = mounted.runs
         self._head = mounted.replay.sequence
         self._working = mounted.replay.active
+        self._erasures = list(mounted.replay.erasures)
         self._wal_bytes = mounted.replay.valid_bytes
         self.recovery = mounted.report()
 
@@ -57,12 +59,26 @@ class Volume:
             raise VolumeError("closed", "卷正在关闭")
 
     def _lookup(self, key):
-        current = self._working.get(key)
-        if current is not None:
-            return current
-        candidates = (run.find(key) for run in self._runs)
-        return max((row for row in candidates if row is not None),
-                   key=lambda row: row.sequence, default=None)
+        rows = [self._working[key]] if key in self._working else []
+        rows.extend(run.find(key) for run in self._runs if run.find(key) is not None)
+        if not rows:
+            return None
+        row = max(rows, key=lambda item: item.sequence)
+        if row.value is not None and hidden(row, self._erasures):
+            return None
+        return row
+
+    def _current_revisions(self, lower, upper):
+        # Winning revision per key in the half-open interval, before the erase.
+        rows = [record for record in self._working.values() if lower <= record.key < upper]
+        for run in self._runs:
+            rows.extend(run.scan(lower, upper, None))
+        chosen = {}
+        for record in rows:
+            current = chosen.get(record.key)
+            if current is None or record.sequence > current.sequence:
+                chosen[record.key] = record
+        return chosen
 
     def commit(self, raw):
         changes = parse_batch(raw)
@@ -80,8 +96,29 @@ class Volume:
             self._wal_bytes += size
             return {"sequence": sequence, "count": len(records), "wal_bytes": size}
 
+    def erase(self, raw):
+        lower, upper = parse_erasure(raw)
+        with self._gate:
+            self._check()
+            sequence = self._head + 1
+            erasure = Erasure(lower, upper, sequence)
+            erased = 0
+            for record in self._current_revisions(lower, upper).values():
+                if record.value is not None and not hidden(record, self._erasures):
+                    erased += 1
+            try:
+                size = wal.append(self.root / self._catalog.log, sequence, (), erasure)
+            except OSError:
+                self._poisoned = True
+                raise
+            self._erasures.append(erasure)
+            self._head = sequence
+            self._wal_bytes += size
+            return {"sequence": sequence, "removed": erased, "wal_bytes": size}
+
     def _image(self):
-        return Image.capture(self._head, self._catalog.generation, self._runs, self._working)
+        return Image.capture(self._head, self._catalog.generation, self._runs, self._working,
+                             self._erasures)
 
     def pin(self):
         with self._gate:
@@ -105,7 +142,8 @@ class Volume:
             self._check()
             return {"head": self._head, "generation": self._catalog.generation,
                     "covered": self._catalog.covered, "wal_bytes": self._wal_bytes,
-                    "active_count": len(self._working), "runs": [r.public() for r in self._runs],
+                    "active_count": len(self._working), "erasures": len(self._erasures),
+                    "runs": [r.public() for r in self._runs],
                     "views": self._views.list(), "job": self._jobs.last(), "recovery": self.recovery}
 
     def start(self, kind):
@@ -139,30 +177,40 @@ class Volume:
     def _flush(self):
         if self._poisoned:
             raise VolumeError("reopen-required", "持久状态待确认，请重新打开卷")
-        if not self._working:
+        unsaved = [item for item in self._erasures if item.sequence > self._catalog.covered]
+        if not self._working and not unsaved:
             return {"generation": self._catalog.generation, "covered": self._catalog.covered, "written": 0}
         run = write_run(self.root, (self._working[name] for name in sorted(self._working)))
         log = new_log()
         wal.create(self.root / log)
-        runs = (*self._runs, run)
-        catalog = self._catalog.next(runs=(item.ref for item in runs), log=log, covered=self._head)
+        runs = (*self._runs, run) if run is not None else self._runs
+        catalog = self._catalog.next(runs=(item.ref for item in runs), log=log,
+                                     covered=self._head, erasures=self._erasures)
         self._publish(catalog, runs)
         self._working.clear()
         self._wal_bytes = 0
         reclaim(self.root, catalog)
-        return {"generation": catalog.generation, "covered": catalog.covered, "written": run.ref.count}
+        written = run.ref.count if run is not None else 0
+        return {"generation": catalog.generation, "covered": catalog.covered, "written": written}
 
     def _compact(self):
         with self._gate:
             self._flush()
             inputs = self._runs
+            erasures = tuple(self._erasures)
         if not inputs:
             return {"input_runs": 0, "output_runs": 0, "input_bytes": 0, "output_bytes": 0}
-        runs, result = combine(self.root, inputs)
+        runs, result = combine(self.root, inputs, erasures)
         with self._gate:
             if self._poisoned:
                 raise VolumeError("reopen-required", "持久状态待确认，请重新打开卷")
-            catalog = self._catalog.next(runs=(item.ref for item in runs))
+            # Compaction applied the whole covered set, so no covered erase marker
+            # remains published. Erases confirmed after the flush live only in the
+            # current WAL and are replayed from the covered boundary; they must not
+            # appear in the catalog ahead of that boundary.
+            pending = [item for item in self._erasures if item.sequence > self._catalog.covered]
+            catalog = self._catalog.next(runs=(item.ref for item in runs), erasures=())
             self._publish(catalog, runs)
+            self._erasures = pending
             reclaim(self.root, catalog)
         return {**result, "generation": catalog.generation, "covered": catalog.covered}
