@@ -47,7 +47,12 @@
       </section>
     </div>
     <section class="panel section" id="storage">
-      <div class="panel-title"><div><h3>落盘与归并</h3><p id="job-state" role="status">暂无维护作业</p></div><div class="actions"><button id="flush" type="button" class="button secondary">内存层落盘</button><button id="compact" type="button" class="button primary">归并不可变段</button></div></div>
+      <div class="panel-title"><div><h3>落盘与归并</h3><p id="job-state" role="status">暂无维护作业</p></div><div class="actions"><button id="flush" type="button" class="button secondary">内存层落盘</button><button id="compact" type="button" class="button primary">一次性全量归并</button></div></div>
+      <div class="panel-title compact-handoff"><div><h3>分轮归并（值班交接）</h3><p>每个维护窗口推进一轮，每轮最多纳入 2 个尚未处理的原始段；进度随清单持久，停服重开后可接续。</p></div><div class="actions"><button id="compact-start" type="button" class="button secondary">开启归并计划</button><button id="compact-step" type="button" class="button primary">推进一轮</button></div></div>
+      <p class="schema-note">可在下方填写本轮要纳入的段文件名（JSON 数组，留空取最前 2 个），例如 <code>["run-aaa.gws","run-bbb.gws"]</code></p>
+      <textarea id="compact-runs" rows="2" spellcheck="false" placeholder='留空则自动取最前 2 个待处理段'></textarea>
+      <div class="table-wrap"><table><thead><tr><th>轮次</th><th>纳入原始段</th><th>重用中间段</th><th>输出段</th><th>剔除墓碑</th></tr></thead><tbody id="round-rows"></tbody></table></div>
+      <p class="detail" id="plan-state">尚无分轮归并计划</p>
       <div class="table-wrap"><table><thead><tr><th>段文件</th><th>键范围</th><th>记录</th><th>墓碑</th><th>字节</th></tr></thead><tbody id="run-rows"></tbody></table></div>
       <p class="detail" id="mounted"></p>
     </section>

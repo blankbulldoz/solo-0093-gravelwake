@@ -13,7 +13,7 @@ async function refresh() {
   } catch (error) {
     if (ticket === statusRevision) {
       info('link-state', error.message, true);
-      for (const id of ['flush', 'compact']) byId(id).disabled = false;
+      for (const id of ['flush', 'compact', 'compact-start', 'compact-step']) byId(id).disabled = false;
     }
   }
 }

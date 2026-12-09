@@ -1,7 +1,7 @@
 import logging
 import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Thread
 
 from .encoding import encode
 from .errors import RequestError, VolumeError
@@ -55,6 +55,7 @@ class WorkbenchServer(ThreadingHTTPServer):
     def __init__(self, address, volume):
         self.volume = volume
         self._slots = BoundedSemaphore(24)
+        self._shutting_down = False
         super().__init__(address, Handler)
 
     def get_request(self):
@@ -76,14 +77,43 @@ class WorkbenchServer(ThreadingHTTPServer):
             finally:
                 self.shutdown_request(request)
             return
-        try:
-            super().process_request(request, address)
-        except BaseException:
-            self._slots.release()
-            raise
+        # A single ownership flag decides who releases the slot. The worker
+        # flips it once its body actually runs; if a signal interrupts
+        # Thread.start() before that, the worker never runs and this frame
+        # releases the slot, so it is never returned twice.
+        ownership = {"worker_started": False}
 
-    def process_request_thread(self, request, address):
+        def run():
+            ownership["worker_started"] = True
+            try:
+                self.finish_request(request, address)
+            except Exception:
+                self.handle_error(request, address)
+            finally:
+                self.shutdown_request(request)
+                self._release_slot()
+
+        thread = Thread(target=run, name=f"gw-request-{address[1]}")
+        thread.daemon = self.daemon_threads
         try:
-            super().process_request_thread(request, address)
-        finally:
+            thread.start()
+        except BaseException:
+            if not ownership["worker_started"]:
+                self._release_slot()
+                self.shutdown_request(request)
+            raise
+        if not thread.daemon:
+            self._threads.append(thread)
+
+    def _release_slot(self):
+        try:
             self._slots.release()
+        except ValueError:
+            # Shutdown may race the final ownership handoff; never let
+            # bookkeeping noise mask the real shutdown path.
+            if not self._shutting_down:
+                raise
+
+    def shutdown(self):
+        self._shutting_down = True
+        super().shutdown()

@@ -26,6 +26,7 @@ python3 -m gravelwake --data .gravelwake --port 8043
 | 释放视图 | `DELETE /api/views/{view}` | 释放后使用原标识返回 410 |
 | 扫描 | `GET /api/scan`，可带 `lower`、`upper`、`limit`、`view`、`after` | `rows` 按键排序，`next_after` 用于相同区间和固定视图的续页 |
 | 维护 | `POST /api/maintenance`，`{"kind":"flush"}` 或 `{"kind":"compact"}` | 返回后台作业，通过卷状态观察结果；并行维护申请返回 409 |
+| 分轮归并 | `POST /api/maintenance`，`{"kind":"compact-start","limit":2}` 开启计划，`{"kind":"compact-step","runs":["run-….gws"]}` 推进一轮 | 每轮最多纳入 `limit` 个尚未处理的原始段；进度随清单持久，停服重开可接续 |
 | 恢复演练 | `POST /api/rehearsal`，`{"case":"torn-tail"}` | 中断前的回执、固定和最新视图，进程状态以及两次独立打开卷的结果；支持 `clean`、`killed`、`torn-tail`、`reordered`、`short-run` |
 | 样本 | `GET /api/sample` | `fixtures/transect.json` 中的纯合成写入和读取区间 |
 
@@ -40,6 +41,24 @@ curl -s -H 'Content-Type: application/json' \
   http://127.0.0.1:8043/api/commit
 curl -s 'http://127.0.0.1:8043/api/scan?lower=ridge/&upper=shoal/z'
 ```
+
+## 分轮增量归并与值班交接
+
+一次性全量归并（`compact`）仍保留。需要跨多个维护窗口推进时，使用分轮归并：
+
+1. `compact-start` 开启一份持久归并计划，记录每轮纳入上限（默认 2）和当前全部原始段。
+2. 每个维护窗口调用一次 `compact-step`。带 `runs` 可显式指定本轮纳入哪些待处理段（用于让较新删除所在段先于携带旧值的段处理）；留空则自动取最前的若干个待处理段。
+3. 每轮把上一轮的中间结果作为重用输入，与本轮原始段合并产出新中间段；计划未走完前保留墓碑，确保尚未处理段里的旧值不会复活。只有收尾轮（待处理段清空）才剔除墓碑并清除计划。
+4. 计划进度（已处理段、中间段、逐轮记录）写入 `catalog.gwc`。服务退出后接班人重开同一卷，`GET /api/volume` 的 `compaction` 字段仍可查到进度，继续 `compact-step` 即可。
+5. 计划进行中普通落盘请求返回 409；维护期间的前台提交会在下一轮开始时收进新的待处理段，按其序号保持可见。
+
+每轮结果的 `metrics` 单独计量**重用中间段**与**本轮新纳入原始段**的记录数、字节和耗时；打开卷的装载耗时在 `recovery.mount_ms`。
+
+```sh
+python3 examples/incremental_compaction.py
+```
+
+该演示在一个连续落盘八次的卷上，安排较新删除所在段先完成、携带更旧值的段最后处理，中途插入同名更新与删除、停服重开核对交接，最终把八个原始段（含维护期落盘段）合成一份结果。
 
 ## 运行示例
 

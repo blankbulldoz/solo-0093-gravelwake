@@ -35,7 +35,9 @@ td { overflow-wrap: anywhere; }
 td:first-child { font-family: var(--mono); }
 .empty { text-align: center; padding: 26px 8px; color: var(--muted); }
 .panel-foot { margin-top: 14px; }
-.writer textarea { margin-top: 5px; width: 100%; background: #f5f6ef; resize: vertical; }
+.writer textarea, #compact-runs { margin-top: 5px; width: 100%; background: #f5f6ef; resize: vertical; }
+.compact-handoff { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line, #d8dccb); }
+#compact-runs { font-family: ui-monospace, monospace; font-size: 12px; }
 .samples, .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
 .schema-note { margin: 8px 0 12px; }
 .section { margin-top: 16px; }

@@ -6,7 +6,7 @@ from .errors import RequestError
 MAX_BODY = 8 * 1024 * 1024
 
 
-def body(handler, expected):
+def body(handler, expected, optional=()):
     if handler.headers.get_content_type() != "application/json":
         raise RequestError("请求须使用 JSON", 415)
     try:
@@ -22,7 +22,9 @@ def body(handler, expected):
         result = decode(data)
     except (ValueError, RecursionError) as exc:
         raise RequestError("JSON 格式无效") from exc
-    if not isinstance(result, dict) or set(result) != set(expected):
+    allowed = set(expected) | set(optional)
+    if not isinstance(result, dict) or not set(result) <= allowed or \
+            not set(expected) <= set(result):
         raise RequestError("请求字段不完整或存在未知字段")
     return result
 

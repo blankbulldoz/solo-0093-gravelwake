@@ -29,7 +29,11 @@ def handle_route(handler):
             body(handler, ())
             return volume.pin()
         if path == "/api/maintenance":
-            return volume.start(body(handler, ("kind",))["kind"])
+            kind_payload = body(handler, ("kind",), optional=("limit", "runs"))
+            kind = kind_payload["kind"]
+            if kind in ("compact-start", "compact-step"):
+                return volume.start(kind, kind_payload)
+            return volume.start(kind)
         if path == "/api/rehearsal":
             return rehearse(body(handler, ("case",))["case"])
     prefix = "/api/views/"
